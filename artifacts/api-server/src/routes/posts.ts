@@ -13,7 +13,7 @@ const upload = multer({
 
 router.get("/posts", async (req, res) => {
   const accountId = parseInt(req.query.accountId as string);
-  const limit = parseInt(req.query.limit as string ?? "20");
+  const limit = parseInt((req.query.limit as string) ?? "20");
 
   if (isNaN(accountId)) {
     res.status(400).json({ error: "invalid_request", message: "accountId is required" });
@@ -30,21 +30,37 @@ router.get("/posts", async (req, res) => {
     return;
   }
 
-  const adapter = await getAuthenticatedAdapter(
-    account.platform,
-    account.encryptedCredentials,
-    `${account.platform}:${accountId}`
-  );
+  let adapter;
+  try {
+    adapter = await getAuthenticatedAdapter(
+      account.platform,
+      account.encryptedCredentials,
+      `${account.platform}:${accountId}`
+    );
+  } catch (err: unknown) {
+    req.log.error({ err, accountId }, "getAuthenticatedAdapter failed for listPosts");
+    res.status(503).json({
+      error: "adapter_unavailable",
+      message: err instanceof Error ? err.message : "Could not connect to platform.",
+    });
+    return;
+  }
 
-  const { posts, nextCursor } = await adapter.getPosts(limit);
-
-  const enrichedPosts = posts.map((p) => ({
-    ...p,
-    accountId,
-    platform: account.platform,
-  }));
-
-  res.json({ posts: enrichedPosts, nextCursor });
+  try {
+    const { posts, nextCursor } = await adapter.getPosts(limit);
+    const enrichedPosts = posts.map((p) => ({
+      ...p,
+      accountId,
+      platform: account.platform,
+    }));
+    res.json({ posts: enrichedPosts, nextCursor });
+  } catch (err: unknown) {
+    req.log.error({ err, accountId }, "getPosts failed");
+    res.status(422).json({
+      error: "fetch_failed",
+      message: err instanceof Error ? err.message : "Failed to fetch posts from platform.",
+    });
+  }
 });
 
 router.post("/posts", upload.single("image"), async (req, res) => {
@@ -67,23 +83,38 @@ router.post("/posts", upload.single("image"), async (req, res) => {
     return;
   }
 
-  const imageBase64 = imageFile
-    ? imageFile.buffer.toString("base64")
-    : undefined;
+  const imageBase64 = imageFile ? imageFile.buffer.toString("base64") : undefined;
 
-  const adapter = await getAuthenticatedAdapter(
-    account.platform,
-    account.encryptedCredentials,
-    `${account.platform}:${accountId}`
-  );
+  let adapter;
+  try {
+    adapter = await getAuthenticatedAdapter(
+      account.platform,
+      account.encryptedCredentials,
+      `${account.platform}:${accountId}`
+    );
+  } catch (err: unknown) {
+    req.log.error({ err, accountId }, "getAuthenticatedAdapter failed for createPost");
+    res.status(503).json({
+      error: "adapter_unavailable",
+      message: err instanceof Error ? err.message : "Could not connect to platform.",
+    });
+    return;
+  }
 
-  const post = await adapter.createPost(text, imageBase64);
-
-  res.status(201).json({
-    ...post,
-    accountId,
-    platform: account.platform,
-  });
+  try {
+    const post = await adapter.createPost(text, imageBase64);
+    res.status(201).json({
+      ...post,
+      accountId,
+      platform: account.platform,
+    });
+  } catch (err: unknown) {
+    req.log.error({ err, accountId }, "createPost failed");
+    res.status(422).json({
+      error: "create_failed",
+      message: err instanceof Error ? err.message : "Failed to create post on platform.",
+    });
+  }
 });
 
 router.delete("/posts/:postId", async (req, res) => {
@@ -105,14 +136,32 @@ router.delete("/posts/:postId", async (req, res) => {
     return;
   }
 
-  const adapter = await getAuthenticatedAdapter(
-    account.platform,
-    account.encryptedCredentials,
-    `${account.platform}:${accountId}`
-  );
+  let adapter;
+  try {
+    adapter = await getAuthenticatedAdapter(
+      account.platform,
+      account.encryptedCredentials,
+      `${account.platform}:${accountId}`
+    );
+  } catch (err: unknown) {
+    req.log.error({ err, accountId }, "getAuthenticatedAdapter failed for deletePost");
+    res.status(503).json({
+      error: "adapter_unavailable",
+      message: err instanceof Error ? err.message : "Could not connect to platform.",
+    });
+    return;
+  }
 
-  await adapter.deletePost(postId);
-  res.status(204).end();
+  try {
+    await adapter.deletePost(postId);
+    res.status(204).end();
+  } catch (err: unknown) {
+    req.log.error({ err, postId, accountId }, "deletePost failed");
+    res.status(422).json({
+      error: "delete_failed",
+      message: err instanceof Error ? err.message : "Failed to delete post on platform.",
+    });
+  }
 });
 
 export default router;

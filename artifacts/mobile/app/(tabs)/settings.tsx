@@ -130,12 +130,31 @@ export default function SettingsScreen() {
                       </View>
                     </View>
                     {account ? (
-                      <TouchableOpacity
-                        style={styles.disconnectBtn}
-                        onPress={() => handleDeleteAccount(account)}
-                      >
-                        <Feather name="x" size={16} color="#FF3B30" />
-                      </TouchableOpacity>
+                      <View style={styles.accountBtns}>
+                        <TouchableOpacity
+                          style={styles.editBtn}
+                          onPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            router.push({
+                              pathname: "/edit-account",
+                              params: {
+                                id: account.id.toString(),
+                                platform: account.platform,
+                                username: account.username,
+                                nickname: account.nickname,
+                              },
+                            });
+                          }}
+                        >
+                          <Feather name="edit-2" size={15} color="#0A84FF" />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.disconnectBtn}
+                          onPress={() => handleDeleteAccount(account)}
+                        >
+                          <Feather name="x" size={16} color="#FF3B30" />
+                        </TouchableOpacity>
+                      </View>
                     ) : (
                       <TouchableOpacity
                         style={styles.connectBtn}
@@ -326,6 +345,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Inter_500Medium",
     color: "#0A84FF",
+  },
+  accountBtns: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  editBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#0A84FF11",
+    alignItems: "center",
+    justifyContent: "center",
   },
   disconnectBtn: {
     width: 32,
