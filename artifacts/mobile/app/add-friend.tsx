@@ -13,6 +13,7 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useCreateFriend, useAddFriendHandle } from "@workspace/api-client-react";
+import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
@@ -57,8 +58,8 @@ export default function AddFriendScreen() {
       await Promise.all(handlePromises);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch (err: any) {
-      Alert.alert("Error", err?.message ?? "Failed to save contact.");
+    } catch (err: unknown) {
+      Alert.alert("Error", getErrorMessage(err, "Failed to save contact."));
     } finally {
       setLoading(false);
     }

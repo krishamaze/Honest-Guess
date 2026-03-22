@@ -15,6 +15,7 @@ import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useGetConversationMessages, useSendReply, type Message } from "@workspace/api-client-react";
+import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useLayoutEffect } from "react";
@@ -120,9 +121,9 @@ export default function ConversationScreen() {
         data: { text, accountId },
       });
       await refetch();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setReplyText(text);
-      Alert.alert("Send failed", err?.message ?? "Please try again.");
+      Alert.alert("Send failed", getErrorMessage(err));
     } finally {
       setSending(false);
     }

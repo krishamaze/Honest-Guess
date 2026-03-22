@@ -13,6 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useCreateAccount } from "@workspace/api-client-react";
+import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
@@ -55,9 +56,8 @@ export default function AddAccountScreen() {
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch (err: any) {
-      const msg = err?.response?.data?.message ?? err?.message ?? "Could not connect account. Check your credentials.";
-      Alert.alert("Connection failed", msg);
+    } catch (err: unknown) {
+      Alert.alert("Connection failed", getErrorMessage(err, "Could not connect account. Check your credentials."));
     } finally {
       setLoading(false);
     }

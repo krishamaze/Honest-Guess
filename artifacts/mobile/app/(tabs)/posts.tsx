@@ -110,7 +110,7 @@ export default function PostsScreen() {
   );
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const activeAccount = accounts.find((a: any) => a.id === activeAccountId);
+  const activeAccount = accounts.find((a) => a.id === activeAccountId);
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
@@ -136,7 +136,7 @@ export default function PostsScreen() {
       ) : (
         <>
           <View style={styles.accountTabs}>
-            {accounts.map((acc: any) => (
+            {accounts.map((acc) => (
               <TouchableOpacity
                 key={acc.id}
                 style={[

@@ -22,8 +22,9 @@ SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: (failureCount, error: any) => {
-        if (error?.status === 503 || error?.status === 401 || error?.status === 404) return false;
+      retry: (failureCount, error: unknown) => {
+        const status = (error as { status?: number })?.status;
+        if (status === 503 || status === 401 || status === 404) return false;
         return failureCount < 1;
       },
       staleTime: 30_000,

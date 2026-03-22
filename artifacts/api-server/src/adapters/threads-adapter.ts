@@ -7,6 +7,21 @@ import type {
   Post,
 } from "./platform-adapter";
 
+interface ThreadItem {
+  post?: {
+    id?: string;
+    caption?: { text?: string };
+    image_versions2?: { candidates?: { url?: string }[] };
+    like_count?: number;
+    text_post_app_info?: { direct_reply_count?: number };
+    taken_at?: number;
+  };
+}
+
+interface ThreadEntry {
+  thread_items?: ThreadItem[];
+}
+
 export class ThreadsAdapter implements PlatformAdapter {
   platform = "threads" as const;
   private api: ThreadsAPI;
@@ -19,20 +34,21 @@ export class ThreadsAdapter implements PlatformAdapter {
 
   async login(credentials: PlatformCredentials): Promise<void> {
     this.credentials = credentials;
-    this.api = new ThreadsAPI({
+    const api = new ThreadsAPI({
       username: credentials.username,
       password: credentials.password,
     });
-    await this.api.getUserIDfromUsername(credentials.username).then((id) => {
-      this.userId = id ?? "";
-    });
+    await api.login();
+    this.api = api;
+    const id = await this.api.getUserIDfromUsername(credentials.username);
+    this.userId = id ?? "";
   }
 
   async validateCredentials(credentials: PlatformCredentials): Promise<boolean> {
     try {
       const adapter = new ThreadsAdapter();
       await adapter.login(credentials);
-      return true;
+      return adapter.userId !== "";
     } catch {
       return false;
     }
@@ -59,8 +75,8 @@ export class ThreadsAdapter implements PlatformAdapter {
   async getPosts(limit = 20): Promise<{ posts: Post[]; nextCursor?: string }> {
     if (!this.userId) return { posts: [] };
     const response = await this.api.getUserThreads(this.userId);
-    const threads = response?.data?.mediaData?.threads ?? [];
-    const posts: Post[] = threads.slice(0, limit).map((thread: any) => {
+    const threads: ThreadEntry[] = (response?.data?.mediaData?.threads as ThreadEntry[] | undefined) ?? [];
+    const posts: Post[] = threads.slice(0, limit).map((thread) => {
       const post = thread.thread_items?.[0]?.post;
       return {
         id: post?.id ?? "",

@@ -15,6 +15,7 @@ import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import { useListAccounts, useCreatePost, type SocialAccount } from "@workspace/api-client-react";
+import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
@@ -72,8 +73,8 @@ export default function NewPostScreen() {
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch (err: any) {
-      Alert.alert("Post failed", err?.message ?? "Please try again.");
+    } catch (err: unknown) {
+      Alert.alert("Post failed", getErrorMessage(err));
     } finally {
       setPosting(false);
     }

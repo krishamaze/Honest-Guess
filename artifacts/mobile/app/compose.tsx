@@ -15,6 +15,7 @@ import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useListAccounts, useSendNewMessage, type SocialAccount } from "@workspace/api-client-react";
+import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
@@ -69,8 +70,8 @@ export default function ComposeScreen() {
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch (err: any) {
-      Alert.alert("Failed to send", err?.message ?? "Please try again.");
+    } catch (err: unknown) {
+      Alert.alert("Failed to send", getErrorMessage(err));
     } finally {
       setSending(false);
     }

@@ -145,11 +145,11 @@ router.post("/inbox/:conversationId/reply", async (req, res) => {
   let message;
   try {
     message = await adapter.sendMessage(conversationId, text, imageBase64);
-  } catch (err: any) {
+  } catch (err: unknown) {
     req.log.error({ err, conversationId }, "sendMessage failed");
     res.status(422).json({
       error: "send_failed",
-      message: err?.message ?? "Failed to send message. The platform may not support this action.",
+      message: err instanceof Error ? err.message : "Failed to send message. The platform may not support this action.",
     });
     return;
   }
@@ -193,11 +193,11 @@ router.post("/inbox/new", async (req, res) => {
   let conversation;
   try {
     conversation = await adapter.sendNewMessage(recipientHandle, text);
-  } catch (err: any) {
+  } catch (err: unknown) {
     req.log.error({ err, platform, recipientHandle }, "sendNewMessage failed");
     res.status(422).json({
       error: "send_failed",
-      message: err?.message ?? "Failed to start conversation. The platform may not support this action.",
+      message: err instanceof Error ? err.message : "Failed to start conversation. The platform may not support this action.",
     });
     return;
   }

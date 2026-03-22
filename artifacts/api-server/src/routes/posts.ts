@@ -38,7 +38,13 @@ router.get("/posts", async (req, res) => {
 
   const { posts, nextCursor } = await adapter.getPosts(limit);
 
-  res.json({ posts, nextCursor });
+  const enrichedPosts = posts.map((p) => ({
+    ...p,
+    accountId,
+    platform: account.platform,
+  }));
+
+  res.json({ posts: enrichedPosts, nextCursor });
 });
 
 router.post("/posts", upload.single("image"), async (req, res) => {
