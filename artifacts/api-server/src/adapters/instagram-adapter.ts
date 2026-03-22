@@ -7,6 +7,10 @@ import type {
   Post,
 } from "./platform-adapter";
 
+interface IgMediaItem {
+  image_versions2?: { candidates?: { url?: string }[] };
+}
+
 export class InstagramAdapter implements PlatformAdapter {
   platform = "instagram" as const;
   private client: IgApiClient;
@@ -51,13 +55,15 @@ export class InstagramAdapter implements PlatformAdapter {
         else if (lastItem.item_type === "media") snippet = "📷 Photo";
         else snippet = `${lastItem.item_type}`;
       }
+      const lastSeenAt = t.last_seen_at as Record<string, unknown> | null | undefined;
+      const hasUnread = !lastSeenAt || Object.keys(lastSeenAt).length === 0;
       return {
         id: t.thread_id,
         participantName: user?.full_name || user?.username || "Unknown",
         participantHandle: user?.username || "",
         participantAvatar: user?.profile_pic_url,
         snippet,
-        unreadCount: t.read_state === 0 ? 0 : 1,
+        unreadCount: hasUnread ? 1 : 0,
         lastMessageAt: lastItem?.timestamp ? new Date(Number(lastItem.timestamp) / 1000) : new Date(),
       };
     });
@@ -68,30 +74,36 @@ export class InstagramAdapter implements PlatformAdapter {
     const thread = this.client.feed.directThread({ thread_id: conversationId, oldest_cursor: "" });
     const items = await thread.items();
     const myUserId = this.client.state.cookieUserId;
-    const messages: Message[] = items.slice(0, limit).map((item) => ({
-      id: item.item_id,
-      conversationId,
-      senderId: item.user_id?.toString() ?? "",
-      senderName: item.user_id?.toString() === myUserId ? "You" : "Them",
-      text: item.item_type === "text" ? (item.text ?? "") : `[${item.item_type}]`,
-      imageUrl:
-        item.item_type === "media"
-          ? (item.media?.image_versions2?.candidates?.[0]?.url ?? undefined)
-          : undefined,
-      isFromMe: item.user_id?.toString() === myUserId,
-      sentAt: item.timestamp ? new Date(Number(item.timestamp) / 1000) : new Date(),
-    }));
+    const messages: Message[] = items.slice(0, limit).map((item) => {
+      const rawItem = item as unknown as Record<string, unknown>;
+      const mediaItem = rawItem["media"] as IgMediaItem | undefined;
+      return {
+        id: item.item_id,
+        conversationId,
+        senderId: item.user_id?.toString() ?? "",
+        senderName: item.user_id?.toString() === myUserId ? "You" : "Them",
+        text: item.item_type === "text" ? (item.text ?? "") : `[${item.item_type}]`,
+        imageUrl:
+          item.item_type === "media"
+            ? (mediaItem?.image_versions2?.candidates?.[0]?.url ?? undefined)
+            : undefined,
+        isFromMe: item.user_id?.toString() === myUserId,
+        sentAt: item.timestamp ? new Date(Number(item.timestamp) / 1000) : new Date(),
+      };
+    });
     return { messages };
   }
 
   async sendMessage(conversationId: string, text: string): Promise<Message> {
     const myUserId = this.client.state.cookieUserId;
-    const result = await this.client.directThread.broadcastText({
+    const result = await this.client.directThread.broadcast({
+      item: "text",
+      form: { text },
       threadIds: [conversationId],
-      text,
     });
+    const itemId = result.payload?.item_id ?? result.message_metadata?.[0]?.item_id ?? Date.now().toString();
     return {
-      id: result.item_id,
+      id: itemId,
       conversationId,
       senderId: myUserId,
       senderName: "You",
@@ -103,11 +115,12 @@ export class InstagramAdapter implements PlatformAdapter {
 
   async sendNewMessage(recipientHandle: string, text: string): Promise<Conversation> {
     const user = await this.client.user.searchExact(recipientHandle);
-    const result = await this.client.directThread.broadcastText({
+    const result = await this.client.directThread.broadcast({
+      item: "text",
+      form: { text },
       userIds: [user.pk],
-      text,
     });
-    const threadId = result.thread_id;
+    const threadId = result.payload?.thread_id ?? result.message_metadata?.[0]?.thread_id ?? "";
     return {
       id: threadId,
       participantName: user.full_name || user.username,
