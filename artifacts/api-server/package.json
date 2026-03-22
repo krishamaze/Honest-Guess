@@ -16,8 +16,10 @@
     "cors": "^2",
     "drizzle-orm": "catalog:",
     "express": "^5",
+    "instagram-private-api": "^1.46.1",
     "pino": "^9",
-    "pino-http": "^10"
+    "pino-http": "^10",
+    "threads-api": "^1.6.3"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

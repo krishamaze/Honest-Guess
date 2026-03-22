@@ -3,13 +3,22 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Unified Social Inbox API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: accounts
+    description: Social account management
+  - name: friends
+    description: Cross-platform friend/contact management
+  - name: inbox
+    description: Unified DM inbox
+  - name: posts
+    description: Social posts management
+
 paths:
   /healthz:
     get:
@@ -24,6 +33,498 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ─── Social Accounts ────────────────────────────────────────────────────────
+  /accounts:
+    get:
+      operationId: listAccounts
+      tags: [accounts]
+      summary: List all connected social accounts
+      responses:
+        "200":
+          description: List of social accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialAccount"
+    post:
+      operationId: createAccount
+      tags: [accounts]
+      summary: Add a social account (one per platform)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccount"
+        "409":
+          description: Account for this platform already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/{id}:
+    get:
+      operationId: getAccount
+      tags: [accounts]
+      summary: Get a social account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Social account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccount"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateAccount
+      tags: [accounts]
+      summary: Update account nickname or credentials
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccountRequest"
+      responses:
+        "200":
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialAccount"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteAccount
+      tags: [accounts]
+      summary: Remove a social account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── Friends ────────────────────────────────────────────────────────────────
+  /friends:
+    get:
+      operationId: listFriends
+      tags: [friends]
+      summary: List all friends with their platform handles
+      responses:
+        "200":
+          description: List of friends
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Friend"
+    post:
+      operationId: createFriend
+      tags: [friends]
+      summary: Create a new friend entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFriendRequest"
+      responses:
+        "201":
+          description: Friend created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Friend"
+
+  /friends/{id}:
+    get:
+      operationId: getFriend
+      tags: [friends]
+      summary: Get a friend with handles
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Friend
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Friend"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: updateFriend
+      tags: [friends]
+      summary: Update friend display name
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFriendRequest"
+      responses:
+        "200":
+          description: Friend updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Friend"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteFriend
+      tags: [friends]
+      summary: Delete a friend
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /friends/{id}/handles:
+    post:
+      operationId: addFriendHandle
+      tags: [friends]
+      summary: Add or update a platform handle for a friend
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FriendHandleRequest"
+      responses:
+        "200":
+          description: Handle added/updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Friend"
+        "404":
+          description: Friend not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /friends/{id}/handles/{platform}:
+    delete:
+      operationId: removeFriendHandle
+      tags: [friends]
+      summary: Remove a platform handle from a friend
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: platform
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Platform"
+      responses:
+        "200":
+          description: Handle removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Friend"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Inbox ──────────────────────────────────────────────────────────────────
+  /inbox:
+    get:
+      operationId: listConversations
+      tags: [inbox]
+      summary: Unified inbox — all conversations across all accounts
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 30
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of conversations sorted by recency
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationListResponse"
+        "503":
+          description: No accounts connected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /inbox/sync:
+    post:
+      operationId: syncInbox
+      tags: [inbox]
+      summary: Trigger a manual inbox sync from all platforms
+      responses:
+        "200":
+          description: Sync triggered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synced:
+                    type: integer
+                required:
+                  - synced
+
+  /inbox/{conversationId}/messages:
+    get:
+      operationId: getConversationMessages
+      tags: [inbox]
+      summary: Get messages for a conversation
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Messages with platform tags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageListResponse"
+        "404":
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /inbox/{conversationId}/reply:
+    post:
+      operationId: sendReply
+      tags: [inbox]
+      summary: Reply to a conversation (platform-locked)
+      description: Reply is always sent on the same platform as the conversation. Platform cannot be overridden.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendReplyRequest"
+      responses:
+        "201":
+          description: Reply sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /inbox/new:
+    post:
+      operationId: sendNewMessage
+      tags: [inbox]
+      summary: Start a new conversation (platform must be specified)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendNewMessageRequest"
+      responses:
+        "201":
+          description: Message sent, conversation started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+        "400":
+          description: Platform not specified or no account for platform
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ─── Posts ──────────────────────────────────────────────────────────────────
+  /posts:
+    get:
+      operationId: listPosts
+      tags: [posts]
+      summary: List posts for an account
+      parameters:
+        - name: accountId
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostListResponse"
+    post:
+      operationId: createPost
+      tags: [posts]
+      summary: Create a new post (text-only or text+image)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePostRequest"
+      responses:
+        "201":
+          description: Post created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /posts/{postId}:
+    delete:
+      operationId: deletePost
+      tags: [posts]
+      summary: Delete or cancel a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: accountId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Post deleted
+        "404":
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+# ─── Components ───────────────────────────────────────────────────────────────
 components:
   schemas:
     HealthStatus:
@@ -34,3 +535,326 @@ components:
       required:
         - status
 
+    Platform:
+      type: string
+      enum:
+        - instagram
+        - threads
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - error
+        - message
+
+    # ── Accounts ──────────────────────────────────────────────────────────────
+    SocialAccount:
+      type: object
+      properties:
+        id:
+          type: integer
+        platform:
+          $ref: "#/components/schemas/Platform"
+        username:
+          type: string
+        nickname:
+          type: string
+        status:
+          type: string
+          enum:
+            - active
+            - error
+            - disconnected
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - platform
+        - username
+        - nickname
+        - status
+        - createdAt
+        - updatedAt
+
+    CreateAccountRequest:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        username:
+          type: string
+        password:
+          type: string
+        nickname:
+          type: string
+      required:
+        - platform
+        - username
+        - password
+        - nickname
+
+    UpdateAccountRequest:
+      type: object
+      properties:
+        nickname:
+          type: string
+        password:
+          type: string
+
+    # ── Friends ───────────────────────────────────────────────────────────────
+    FriendHandle:
+      type: object
+      properties:
+        id:
+          type: integer
+        platform:
+          $ref: "#/components/schemas/Platform"
+        handle:
+          type: string
+        platformUserId:
+          type: string
+      required:
+        - id
+        - platform
+        - handle
+
+    Friend:
+      type: object
+      properties:
+        id:
+          type: integer
+        displayName:
+          type: string
+        handles:
+          type: array
+          items:
+            $ref: "#/components/schemas/FriendHandle"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - displayName
+        - handles
+        - createdAt
+
+    CreateFriendRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+      required:
+        - displayName
+
+    UpdateFriendRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+      required:
+        - displayName
+
+    FriendHandleRequest:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        handle:
+          type: string
+        platformUserId:
+          type: string
+      required:
+        - platform
+        - handle
+
+    # ── Inbox ─────────────────────────────────────────────────────────────────
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        accountId:
+          type: integer
+        accountNickname:
+          type: string
+        participantName:
+          type: string
+        participantHandle:
+          type: string
+        participantAvatar:
+          type: string
+        snippet:
+          type: string
+        unreadCount:
+          type: integer
+        lastMessageAt:
+          type: string
+          format: date-time
+        friendId:
+          type: integer
+          description: Linked friend ID if matched
+      required:
+        - id
+        - platform
+        - accountId
+        - accountNickname
+        - participantName
+        - participantHandle
+        - snippet
+        - unreadCount
+        - lastMessageAt
+
+    ConversationListResponse:
+      type: object
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Conversation"
+        nextCursor:
+          type: string
+      required:
+        - conversations
+
+    Message:
+      type: object
+      properties:
+        id:
+          type: string
+        conversationId:
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        accountId:
+          type: integer
+        senderId:
+          type: string
+        senderName:
+          type: string
+        text:
+          type: string
+        imageUrl:
+          type: string
+        isFromMe:
+          type: boolean
+        sentAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - conversationId
+        - platform
+        - accountId
+        - senderId
+        - senderName
+        - isFromMe
+        - sentAt
+
+    MessageListResponse:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+        platform:
+          $ref: "#/components/schemas/Platform"
+        conversationId:
+          type: string
+        nextCursor:
+          type: string
+      required:
+        - messages
+        - platform
+        - conversationId
+
+    SendReplyRequest:
+      type: object
+      properties:
+        text:
+          type: string
+        imageBase64:
+          type: string
+          description: Base64-encoded image (optional)
+      required:
+        - text
+
+    SendNewMessageRequest:
+      type: object
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        recipientHandle:
+          type: string
+          description: The platform handle of the recipient
+        text:
+          type: string
+      required:
+        - platform
+        - recipientHandle
+        - text
+
+    # ── Posts ─────────────────────────────────────────────────────────────────
+    Post:
+      type: object
+      properties:
+        id:
+          type: string
+        accountId:
+          type: integer
+        platform:
+          $ref: "#/components/schemas/Platform"
+        text:
+          type: string
+        imageUrl:
+          type: string
+        likesCount:
+          type: integer
+        commentsCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - accountId
+        - platform
+        - text
+        - createdAt
+
+    PostListResponse:
+      type: object
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Post"
+        nextCursor:
+          type: string
+      required:
+        - posts
+
+    CreatePostRequest:
+      type: object
+      properties:
+        accountId:
+          type: integer
+        text:
+          type: string
+        imageBase64:
+          type: string
+          description: Base64-encoded image (optional)
+      required:
+        - accountId
+        - text
