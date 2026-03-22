@@ -9,6 +9,6 @@
 export interface CreatePostRequest {
   accountId: number;
   text: string;
-  /** Base64-encoded image (optional) */
-  imageBase64?: string;
+  /** Optional image file (multipart/form-data) */
+  image?: Blob;
 }

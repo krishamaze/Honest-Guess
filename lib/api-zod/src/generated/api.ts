@@ -347,15 +347,15 @@ export const ListPostsResponse = zod.object({
 });
 
 /**
- * @summary Create a new post (text-only or text+image)
+ * @summary Create a new post (text-only or text+image via multipart)
  */
 export const CreatePostBody = zod.object({
   accountId: zod.number(),
   text: zod.string(),
-  imageBase64: zod
-    .string()
+  image: zod
+    .instanceof(File)
     .optional()
-    .describe("Base64-encoded image (optional)"),
+    .describe("Optional image file (multipart\/form-data)"),
 });
 
 /**

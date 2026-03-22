@@ -483,11 +483,11 @@ paths:
     post:
       operationId: createPost
       tags: [posts]
-      summary: Create a new post (text-only or text+image)
+      summary: Create a new post (text-only or text+image via multipart)
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               $ref: "#/components/schemas/CreatePostRequest"
       responses:
@@ -862,9 +862,10 @@ components:
           type: integer
         text:
           type: string
-        imageBase64:
+        image:
           type: string
-          description: Base64-encoded image (optional)
+          format: binary
+          description: Optional image file (multipart/form-data)
       required:
         - accountId
         - text

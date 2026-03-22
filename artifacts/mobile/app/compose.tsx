@@ -14,12 +14,12 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useSendNewMessage } from "@workspace/api-client-react";
+import { useListAccounts, useSendNewMessage, type SocialAccount } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
 type Platform2 = "instagram" | "threads";
-type Account = { id: number; platform: Platform2; username: string; nickname: string };
+type Account = SocialAccount;
 
 const PLATFORM_NAMES: Record<string, string> = {
   instagram: "Instagram",
@@ -39,7 +39,7 @@ export default function ComposeScreen() {
   const { data: accountsData } = useListAccounts();
   const { mutateAsync: sendNewMessage } = useSendNewMessage();
 
-  const accounts = (accountsData as Account[]) ?? [];
+  const accounts: Account[] = accountsData ?? [];
   const availablePlatforms = accounts.map((a) => a.platform);
   const selectedAccount = accounts.find((a) => a.platform === selectedPlatform);
 

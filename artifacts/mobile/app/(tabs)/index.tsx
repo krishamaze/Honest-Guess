@@ -13,20 +13,8 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListConversations, useSyncInbox } from "@workspace/api-client-react";
+import { useListConversations, useSyncInbox, type Conversation } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
-
-type Conversation = {
-  id: string;
-  platform: "instagram" | "threads";
-  accountId: number;
-  accountNickname: string;
-  participantName: string;
-  participantHandle: string;
-  snippet: string;
-  unreadCount: number;
-  lastMessageAt: string;
-};
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -108,7 +96,7 @@ export default function InboxScreen() {
   const { data, isLoading, error, refetch } = useListConversations();
   const { mutateAsync: syncInbox } = useSyncInbox();
 
-  const conversations: Conversation[] = (data as any)?.conversations ?? [];
+  const conversations: Conversation[] = data?.conversations ?? [];
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

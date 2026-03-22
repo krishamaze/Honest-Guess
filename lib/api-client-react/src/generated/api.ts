@@ -1708,7 +1708,7 @@ export function useListPosts<
 }
 
 /**
- * @summary Create a new post (text-only or text+image)
+ * @summary Create a new post (text-only or text+image via multipart)
  */
 export const getCreatePostUrl = () => {
   return `/api/posts`;
@@ -1718,11 +1718,17 @@ export const createPost = async (
   createPostRequest: CreatePostRequest,
   options?: RequestInit,
 ): Promise<Post> => {
+  const formData = new FormData();
+  formData.append(`accountId`, createPostRequest.accountId.toString());
+  formData.append(`text`, createPostRequest.text);
+  if (createPostRequest.image !== undefined) {
+    formData.append(`image`, createPostRequest.image);
+  }
+
   return customFetch<Post>(getCreatePostUrl(), {
     ...options,
     method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(createPostRequest),
+    body: formData,
   });
 };
 
@@ -1771,7 +1777,7 @@ export type CreatePostMutationBody = BodyType<CreatePostRequest>;
 export type CreatePostMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Create a new post (text-only or text+image)
+ * @summary Create a new post (text-only or text+image via multipart)
  */
 export const useCreatePost = <
   TError = ErrorType<ErrorResponse>,

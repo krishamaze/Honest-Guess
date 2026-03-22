@@ -13,11 +13,10 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useDeleteAccount, useListFriends, useDeleteFriend } from "@workspace/api-client-react";
+import { useListAccounts, useDeleteAccount, useListFriends, useDeleteFriend, type SocialAccount, type Friend } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
 
-type Account = { id: number; platform: "instagram" | "threads"; username: string; nickname: string; status: string };
-type Friend = { id: number; displayName: string; handles: { id: number; platform: string; handle: string }[] };
+type Account = SocialAccount;
 
 const PLATFORMS: Array<"instagram" | "threads"> = ["instagram", "threads"];
 const PLATFORM_NAMES: Record<string, string> = {
@@ -38,8 +37,8 @@ export default function SettingsScreen() {
   const { mutateAsync: deleteAccount } = useDeleteAccount();
   const { mutateAsync: deleteFriend } = useDeleteFriend();
 
-  const accounts = (accountsData as Account[]) ?? [];
-  const friends = (friendsData as Friend[]) ?? [];
+  const accounts: Account[] = accountsData ?? [];
+  const friends: Friend[] = friendsData ?? [];
 
   const handleDeleteAccount = (account: Account) => {
     Alert.alert(
@@ -200,7 +199,7 @@ export default function SettingsScreen() {
                         <View style={styles.handleRow}>
                           {friend.handles.map((h) => (
                             <View key={h.id} style={styles.handlePill}>
-                              <PlatformBadge platform={h.platform as any} size="sm" />
+                              <PlatformBadge platform={h.platform} size="sm" />
                               <Text style={styles.handleText}>@{h.handle}</Text>
                             </View>
                           ))}

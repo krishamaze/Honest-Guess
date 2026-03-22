@@ -1,9 +1,15 @@
 import { Router, type IRouter } from "express";
+import multer from "multer";
 import { eq } from "drizzle-orm";
 import { db, socialAccountsTable } from "@workspace/db";
 import { getAuthenticatedAdapter } from "../adapters";
 
 const router: IRouter = Router();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 router.get("/posts", async (req, res) => {
   const accountId = parseInt(req.query.accountId as string);
@@ -35,14 +41,12 @@ router.get("/posts", async (req, res) => {
   res.json({ posts, nextCursor });
 });
 
-router.post("/posts", async (req, res) => {
-  const { accountId, text, imageBase64 } = req.body as {
-    accountId: number;
-    text: string;
-    imageBase64?: string;
-  };
+router.post("/posts", upload.single("image"), async (req, res) => {
+  const accountId = parseInt(req.body.accountId as string);
+  const text: string = req.body.text ?? "";
+  const imageFile = req.file;
 
-  if (!accountId || !text?.trim()) {
+  if (!accountId || isNaN(accountId) || !text.trim()) {
     res.status(400).json({ error: "invalid_request", message: "accountId and text are required" });
     return;
   }
@@ -56,6 +60,10 @@ router.post("/posts", async (req, res) => {
     res.status(404).json({ error: "not_found", message: "Account not found" });
     return;
   }
+
+  const imageBase64 = imageFile
+    ? imageFile.buffer.toString("base64")
+    : undefined;
 
   const adapter = await getAuthenticatedAdapter(
     account.platform,

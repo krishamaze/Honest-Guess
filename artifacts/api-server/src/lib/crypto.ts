@@ -13,8 +13,14 @@ function getKey(): Buffer {
       "Set it to a 32-character secret key before storing credentials."
     );
   }
-  const keyStr = raw.padEnd(KEY_LENGTH, "0").slice(0, KEY_LENGTH);
-  return Buffer.from(keyStr, "utf8");
+  const keyBuf = Buffer.from(raw, "utf8");
+  if (keyBuf.length < KEY_LENGTH) {
+    throw new Error(
+      `CREDENTIALS_ENCRYPTION_KEY must be at least ${KEY_LENGTH} bytes (got ${keyBuf.length}). ` +
+      "Use a strong random secret of at least 32 characters."
+    );
+  }
+  return keyBuf.subarray(0, KEY_LENGTH);
 }
 
 export function encrypt(plaintext: string): string {

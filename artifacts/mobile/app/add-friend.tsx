@@ -33,9 +33,9 @@ export default function AddFriendScreen() {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       const friend = await createFriend({ data: { displayName: displayName.trim() } });
-      const friendId = (friend as any).id;
+      const friendId = friend.id;
 
-      const handlePromises: Promise<any>[] = [];
+      const handlePromises: Promise<unknown>[] = [];
 
       if (igHandle.trim()) {
         handlePromises.push(

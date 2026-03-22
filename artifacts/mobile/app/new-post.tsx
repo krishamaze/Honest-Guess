@@ -14,11 +14,11 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useCreatePost } from "@workspace/api-client-react";
+import { useListAccounts, useCreatePost, type SocialAccount } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
-type Account = { id: number; platform: "instagram" | "threads"; username: string; nickname: string };
+type Account = SocialAccount;
 
 const PLATFORM_NAMES: Record<string, string> = {
   instagram: "Instagram",
@@ -29,13 +29,13 @@ export default function NewPostScreen() {
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [postText, setPostText] = useState("");
   const [imageUri, setImageUri] = useState<string | null>(null);
-  const [imageBase64, setImageBase64] = useState<string | null>(null);
+  const [imageBlob, setImageBlob] = useState<Blob | null>(null);
   const [posting, setPosting] = useState(false);
 
   const { data: accountsData } = useListAccounts();
   const { mutateAsync: createPost } = useCreatePost();
 
-  const accounts = (accountsData as Account[]) ?? [];
+  const accounts: Account[] = accountsData ?? [];
   const activeAccountId = selectedAccountId ?? accounts[0]?.id ?? null;
   const activeAccount = accounts.find((a) => a.id === activeAccountId);
 
@@ -49,11 +49,12 @@ export default function NewPostScreen() {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       quality: 0.8,
-      base64: true,
     });
     if (!result.canceled && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
-      setImageBase64(result.assets[0].base64 ?? null);
+      const uri = result.assets[0].uri;
+      setImageUri(uri);
+      const blob = await fetch(uri).then((r) => r.blob());
+      setImageBlob(blob);
     }
   };
 
@@ -66,7 +67,7 @@ export default function NewPostScreen() {
         data: {
           accountId: activeAccountId,
           text: postText.trim(),
-          ...(imageBase64 ? { imageBase64 } : {}),
+          ...(imageBlob ? { image: imageBlob } : {}),
         },
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -109,7 +110,7 @@ export default function NewPostScreen() {
               ))}
             </View>
 
-            {activeAccount?.platform === "instagram" && !imageBase64 && (
+            {activeAccount?.platform === "instagram" && !imageBlob && (
               <View style={styles.igWarning}>
                 <Feather name="info" size={14} color="#E1306C" />
                 <Text style={styles.igWarningText}>Instagram requires an image to create a post.</Text>
@@ -135,7 +136,7 @@ export default function NewPostScreen() {
                 <Image source={{ uri: imageUri }} style={styles.imagePreview} />
                 <TouchableOpacity
                   style={styles.removeImage}
-                  onPress={() => { setImageUri(null); setImageBase64(null); }}
+                  onPress={() => { setImageUri(null); setImageBlob(null); }}
                 >
                   <Feather name="x" size={14} color="#FFFFFF" />
                 </TouchableOpacity>
@@ -150,10 +151,10 @@ export default function NewPostScreen() {
             <TouchableOpacity
               style={[
                 styles.postBtn,
-                (!postText.trim() || posting || (activeAccount?.platform === "instagram" && !imageBase64)) && styles.btnDisabled,
+                (!postText.trim() || posting || (activeAccount?.platform === "instagram" && !imageBlob)) && styles.btnDisabled,
               ]}
               onPress={handlePost}
-              disabled={!postText.trim() || posting || (activeAccount?.platform === "instagram" && !imageBase64)}
+              disabled={!postText.trim() || posting || (activeAccount?.platform === "instagram" && !imageBlob)}
             >
               {posting ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />

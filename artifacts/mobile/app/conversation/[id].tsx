@@ -14,23 +14,10 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useGetConversationMessages, useSendReply } from "@workspace/api-client-react";
+import { useGetConversationMessages, useSendReply, type Message } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useLayoutEffect } from "react";
-
-type Message = {
-  id: string;
-  conversationId: string;
-  platform: "instagram" | "threads";
-  accountId: number;
-  senderId: string;
-  senderName: string;
-  text: string;
-  imageUrl?: string;
-  isFromMe: boolean;
-  sentAt: string;
-};
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -119,7 +106,7 @@ export default function ConversationScreen() {
 
   const { mutateAsync: sendReply } = useSendReply();
 
-  const messages: Message[] = ((data as any)?.messages ?? []).slice().reverse();
+  const messages: Message[] = (data?.messages ?? []).slice().reverse();
 
   const handleSend = useCallback(async () => {
     if (!replyText.trim() || sending) return;

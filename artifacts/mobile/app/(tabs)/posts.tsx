@@ -14,19 +14,10 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useListPosts, useDeletePost } from "@workspace/api-client-react";
+import { useListAccounts, useListPosts, useDeletePost, getListPostsQueryKey, type SocialAccount, type Post as ApiPost } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
 
-type Post = {
-  id: string;
-  accountId: number;
-  platform: "instagram" | "threads";
-  text: string;
-  imageUrl?: string;
-  likesCount: number;
-  commentsCount: number;
-  createdAt: string;
-};
+type Post = ApiPost;
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
@@ -68,7 +59,7 @@ export default function PostsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const { data: accountsData } = useListAccounts();
-  const accounts = (accountsData as any[]) ?? [];
+  const accounts: SocialAccount[] = accountsData ?? [];
 
   const activeAccountId = selectedAccountId ?? accounts[0]?.id ?? null;
 
@@ -77,13 +68,18 @@ export default function PostsScreen() {
     isLoading,
     refetch,
   } = useListPosts(
-    { accountId: activeAccountId! },
-    { query: { enabled: !!activeAccountId } as any }
+    { accountId: activeAccountId ?? 0 },
+    {
+      query: {
+        queryKey: getListPostsQueryKey({ accountId: activeAccountId ?? 0 }),
+        enabled: !!activeAccountId,
+      },
+    }
   );
 
   const { mutateAsync: deletePost } = useDeletePost();
 
-  const posts: Post[] = (postsData as any)?.posts ?? [];
+  const posts: Post[] = postsData?.posts ?? [];
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
