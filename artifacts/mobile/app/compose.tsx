@@ -109,19 +109,40 @@ export default function ComposeScreen() {
                 </View>
               ) : (
                 availablePlatforms.map((p) => (
-                  <TouchableOpacity
-                    key={p}
-                    style={[
-                      styles.platformCard,
-                      p === "instagram" && styles.instagramCard,
-                      p === "threads" && styles.threadsCard,
-                    ]}
-                    onPress={() => handleSelectPlatform(p)}
-                  >
-                    <PlatformBadge platform={p} size="md" />
-                    <Text style={styles.platformCardLabel}>{PLATFORM_NAMES[p]}</Text>
-                    <Feather name="chevron-right" size={18} color="#8E8E93" />
-                  </TouchableOpacity>
+                  <View key={p}>
+                    <TouchableOpacity
+                      style={[
+                        styles.platformCard,
+                        p === "instagram" && styles.instagramCard,
+                        p === "threads" && styles.threadsCard,
+                        p === "threads" && styles.threadsCardDisabled,
+                      ]}
+                      onPress={() => p === "threads"
+                        ? Alert.alert(
+                            "Threads DMs Not Supported",
+                            "The Threads API does not support direct messaging. You can still use Threads for posting.",
+                            [{ text: "OK" }]
+                          )
+                        : handleSelectPlatform(p)
+                      }
+                    >
+                      <PlatformBadge platform={p} size="md" />
+                      <Text style={[styles.platformCardLabel, p === "threads" && styles.platformCardLabelDisabled]}>
+                        {PLATFORM_NAMES[p]}
+                      </Text>
+                      {p === "threads" ? (
+                        <Feather name="slash" size={16} color="#48484A" />
+                      ) : (
+                        <Feather name="chevron-right" size={18} color="#8E8E93" />
+                      )}
+                    </TouchableOpacity>
+                    {p === "threads" && (
+                      <View style={styles.dmWarning}>
+                        <Feather name="info" size={12} color="#48484A" />
+                        <Text style={styles.dmWarningText}>Threads DMs are not supported by the Threads API</Text>
+                      </View>
+                    )}
+                  </View>
                 ))
               )}
             </View>
@@ -275,6 +296,25 @@ const styles = StyleSheet.create({
   },
   threadsCard: {
     borderColor: "#AAAAAA22",
+  },
+  threadsCardDisabled: {
+    opacity: 0.55,
+  },
+  platformCardLabelDisabled: {
+    color: "#8E8E93",
+  },
+  dmWarning: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 4,
+    paddingTop: 6,
+    paddingBottom: 2,
+  },
+  dmWarningText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#48484A",
   },
   platformCardLabel: {
     flex: 1,

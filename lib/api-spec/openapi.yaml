@@ -366,6 +366,12 @@ paths:
           required: true
           schema:
             type: string
+        - name: accountId
+          in: query
+          required: true
+          description: The account ID that owns this conversation (determines platform)
+          schema:
+            type: integer
         - name: limit
           in: query
           schema:
@@ -782,12 +788,16 @@ components:
     SendReplyRequest:
       type: object
       properties:
+        accountId:
+          type: integer
+          description: The account ID to send this reply from (must match conversation's platform)
         text:
           type: string
         imageBase64:
           type: string
           description: Base64-encoded image (optional)
       required:
+        - accountId
         - text
 
     SendNewMessageRequest:

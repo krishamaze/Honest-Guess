@@ -1320,7 +1320,7 @@ export const useSyncInbox = <
  */
 export const getGetConversationMessagesUrl = (
   conversationId: string,
-  params?: GetConversationMessagesParams,
+  params: GetConversationMessagesParams,
 ) => {
   const normalizedParams = new URLSearchParams();
 
@@ -1339,7 +1339,7 @@ export const getGetConversationMessagesUrl = (
 
 export const getConversationMessages = async (
   conversationId: string,
-  params?: GetConversationMessagesParams,
+  params: GetConversationMessagesParams,
   options?: RequestInit,
 ): Promise<MessageListResponse> => {
   return customFetch<MessageListResponse>(
@@ -1366,7 +1366,7 @@ export const getGetConversationMessagesQueryOptions = <
   TError = ErrorType<ErrorResponse>,
 >(
   conversationId: string,
-  params?: GetConversationMessagesParams,
+  params: GetConversationMessagesParams,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getConversationMessages>>,
@@ -1416,7 +1416,7 @@ export function useGetConversationMessages<
   TError = ErrorType<ErrorResponse>,
 >(
   conversationId: string,
-  params?: GetConversationMessagesParams,
+  params: GetConversationMessagesParams,
   options?: {
     query?: UseQueryOptions<
       Awaited<ReturnType<typeof getConversationMessages>>,

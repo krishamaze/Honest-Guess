@@ -60,33 +60,17 @@ router.get("/inbox/:conversationId/messages", async (req, res) => {
   const limit = parseInt(req.query.limit as string ?? "50");
   const accountId = req.query.accountId ? parseInt(req.query.accountId as string) : undefined;
 
+  if (!accountId || isNaN(accountId)) {
+    res.status(400).json({ error: "invalid_request", message: "accountId query param is required" });
+    return;
+  }
+
   const accounts = await db.select().from(socialAccountsTable);
-  
-  let targetAccount = accountId
-    ? accounts.find((a) => a.id === accountId)
-    : undefined;
+  const targetAccount = accounts.find((a) => a.id === accountId);
 
   if (!targetAccount) {
-    for (const account of accounts) {
-      try {
-        const adapter = await getAuthenticatedAdapter(
-          account.platform,
-          account.encryptedCredentials,
-          `${account.platform}:${account.id}`
-        );
-        const { messages } = await adapter.getMessages(conversationId, limit);
-        if (messages.length > 0) {
-          return res.json({
-            messages,
-            platform: account.platform,
-            conversationId,
-          });
-        }
-      } catch {
-        continue;
-      }
-    }
-    return res.status(404).json({ error: "not_found", message: "Conversation not found across any account" });
+    res.status(404).json({ error: "not_found", message: "Account not found" });
+    return;
   }
 
   const adapter = await getAuthenticatedAdapter(
@@ -97,8 +81,14 @@ router.get("/inbox/:conversationId/messages", async (req, res) => {
 
   const { messages, nextCursor } = await adapter.getMessages(conversationId, limit);
 
+  const taggedMessages = messages.map((m) => ({
+    ...m,
+    platform: targetAccount.platform,
+    accountId: targetAccount.id,
+  }));
+
   res.json({
-    messages,
+    messages: taggedMessages,
     platform: targetAccount.platform,
     conversationId,
     nextCursor,
@@ -131,13 +121,38 @@ router.post("/inbox/:conversationId/reply", async (req, res) => {
     return;
   }
 
+  // Platform-lock enforcement: verify the conversation belongs to this account
+  // by attempting to fetch its messages. If the account cannot access this
+  // conversation, the adapter will throw.
   const adapter = await getAuthenticatedAdapter(
     account.platform,
     account.encryptedCredentials,
     `${account.platform}:${account.id}`
   );
 
-  const message = await adapter.sendMessage(conversationId, text, imageBase64);
+  // Verify access: fetch 1 message to confirm conversation ownership
+  try {
+    await adapter.getMessages(conversationId, 1);
+  } catch (err) {
+    req.log.warn({ err, conversationId, accountId }, "Reply platform-lock: conversation access denied");
+    res.status(403).json({
+      error: "platform_locked",
+      message: "This conversation cannot be accessed with the selected account.",
+    });
+    return;
+  }
+
+  let message;
+  try {
+    message = await adapter.sendMessage(conversationId, text, imageBase64);
+  } catch (err: any) {
+    req.log.error({ err, conversationId }, "sendMessage failed");
+    res.status(422).json({
+      error: "send_failed",
+      message: err?.message ?? "Failed to send message. The platform may not support this action.",
+    });
+    return;
+  }
 
   res.status(201).json({
     ...message,
@@ -175,7 +190,17 @@ router.post("/inbox/new", async (req, res) => {
     `${account.platform}:${account.id}`
   );
 
-  const conversation = await adapter.sendNewMessage(recipientHandle, text);
+  let conversation;
+  try {
+    conversation = await adapter.sendNewMessage(recipientHandle, text);
+  } catch (err: any) {
+    req.log.error({ err, platform, recipientHandle }, "sendNewMessage failed");
+    res.status(422).json({
+      error: "send_failed",
+      message: err?.message ?? "Failed to start conversation. The platform may not support this action.",
+    });
+    return;
+  }
 
   res.status(201).json({
     ...conversation,

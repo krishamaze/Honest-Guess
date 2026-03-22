@@ -143,12 +143,23 @@ export default function ConversationScreen() {
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
+  const isThreads = platform === "threads";
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior="padding"
       keyboardVerticalOffset={0}
     >
+      {isThreads && (
+        <View style={styles.threadsDmBanner}>
+          <Feather name="info" size={13} color="#8E8E93" />
+          <Text style={styles.threadsDmBannerText}>
+            Threads does not support direct messaging via API. Replies are unavailable.
+          </Text>
+        </View>
+      )}
+
       {isLoading ? (
         <View style={styles.centered}>
           <ActivityIndicator color="#FFFFFF" />
@@ -156,7 +167,11 @@ export default function ConversationScreen() {
       ) : messages.length === 0 ? (
         <View style={styles.centered}>
           <Feather name="message-circle" size={40} color="#2C2C2E" />
-          <Text style={styles.emptyText}>No messages yet. Send the first one!</Text>
+          <Text style={styles.emptyText}>
+            {isThreads
+              ? "Threads DMs are not supported by the Threads API."
+              : "No messages yet. Send the first one!"}
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -175,34 +190,41 @@ export default function ConversationScreen() {
         />
       )}
 
-      <View style={[styles.inputBar, { paddingBottom: bottomPad + 8 }]}>
-        <View style={styles.replyLockBadge}>
-          <Feather name="lock" size={11} color="#8E8E93" />
-          <PlatformBadge platform={platform} size="sm" />
+      {isThreads ? (
+        <View style={[styles.inputBarDisabled, { paddingBottom: bottomPad + 8 }]}>
+          <Feather name="slash" size={16} color="#48484A" />
+          <Text style={styles.inputBarDisabledText}>Replies unavailable on Threads</Text>
         </View>
-        <TextInput
-          style={styles.replyInput}
-          value={replyText}
-          onChangeText={setReplyText}
-          placeholder={`Reply on ${platform === "instagram" ? "Instagram" : "Threads"}…`}
-          placeholderTextColor="#48484A"
-          returnKeyType="send"
-          onSubmitEditing={handleSend}
-          multiline
-          maxLength={1000}
-        />
-        <TouchableOpacity
-          style={[styles.sendBtn, (!replyText.trim() || sending) && styles.sendBtnDisabled]}
-          onPress={handleSend}
-          disabled={!replyText.trim() || sending}
-        >
-          {sending ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <Feather name="send" size={18} color="#FFFFFF" />
-          )}
-        </TouchableOpacity>
-      </View>
+      ) : (
+        <View style={[styles.inputBar, { paddingBottom: bottomPad + 8 }]}>
+          <View style={styles.replyLockBadge}>
+            <Feather name="lock" size={11} color="#8E8E93" />
+            <PlatformBadge platform={platform} size="sm" />
+          </View>
+          <TextInput
+            style={styles.replyInput}
+            value={replyText}
+            onChangeText={setReplyText}
+            placeholder="Reply on Instagram…"
+            placeholderTextColor="#48484A"
+            returnKeyType="send"
+            onSubmitEditing={handleSend}
+            multiline
+            maxLength={1000}
+          />
+          <TouchableOpacity
+            style={[styles.sendBtn, (!replyText.trim() || sending) && styles.sendBtnDisabled]}
+            onPress={handleSend}
+            disabled={!replyText.trim() || sending}
+          >
+            {sending ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Feather name="send" size={18} color="#FFFFFF" />
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -347,5 +369,38 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: {
     backgroundColor: "#1A1A1A",
+  },
+  threadsDmBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#1A1A1A",
+    borderBottomWidth: 1,
+    borderBottomColor: "#2C2C2E",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  threadsDmBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#8E8E93",
+    lineHeight: 17,
+  },
+  inputBarDisabled: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#1A1A1A",
+    backgroundColor: "#080808",
+  },
+  inputBarDisabledText: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#48484A",
   },
 });

@@ -121,6 +121,8 @@ export interface MessageListResponse {
 }
 
 export interface SendReplyRequest {
+  /** The account ID to send this reply from (must match conversation's platform) */
+  accountId: number;
   text: string;
   /** Base64-encoded image (optional) */
   imageBase64?: string;
@@ -166,6 +168,10 @@ export type SyncInbox200 = {
 };
 
 export type GetConversationMessagesParams = {
+  /**
+   * The account ID that owns this conversation (determines platform)
+   */
+  accountId: number;
   limit?: number;
   cursor?: string;
 };

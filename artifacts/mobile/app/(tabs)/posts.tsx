@@ -78,7 +78,7 @@ export default function PostsScreen() {
     refetch,
   } = useListPosts(
     { accountId: activeAccountId! },
-    { query: { enabled: !!activeAccountId } }
+    { query: { enabled: !!activeAccountId } as any }
   );
 
   const { mutateAsync: deletePost } = useDeletePost();

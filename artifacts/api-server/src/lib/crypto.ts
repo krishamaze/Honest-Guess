@@ -6,7 +6,13 @@ const IV_LENGTH = 16;
 const TAG_LENGTH = 16;
 
 function getKey(): Buffer {
-  const raw = process.env["CREDENTIALS_ENCRYPTION_KEY"] ?? "default-dev-key-32-chars-padding!!";
+  const raw = process.env["CREDENTIALS_ENCRYPTION_KEY"];
+  if (!raw) {
+    throw new Error(
+      "CREDENTIALS_ENCRYPTION_KEY environment variable is not set. " +
+      "Set it to a 32-character secret key before storing credentials."
+    );
+  }
   const keyStr = raw.padEnd(KEY_LENGTH, "0").slice(0, KEY_LENGTH);
   return Buffer.from(keyStr, "utf8");
 }

@@ -258,6 +258,11 @@ export const GetConversationMessagesParams = zod.object({
 export const getConversationMessagesQueryLimitDefault = 50;
 
 export const GetConversationMessagesQueryParams = zod.object({
+  accountId: zod.coerce
+    .number()
+    .describe(
+      "The account ID that owns this conversation (determines platform)",
+    ),
   limit: zod.coerce.number().default(getConversationMessagesQueryLimitDefault),
   cursor: zod.coerce.string().optional(),
 });
@@ -291,6 +296,11 @@ export const SendReplyParams = zod.object({
 });
 
 export const SendReplyBody = zod.object({
+  accountId: zod
+    .number()
+    .describe(
+      "The account ID to send this reply from (must match conversation's platform)",
+    ),
   text: zod.string(),
   imageBase64: zod
     .string()

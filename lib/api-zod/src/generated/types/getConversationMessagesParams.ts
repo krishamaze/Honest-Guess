@@ -7,6 +7,10 @@
  */
 
 export type GetConversationMessagesParams = {
+  /**
+   * The account ID that owns this conversation (determines platform)
+   */
+  accountId: number;
   limit?: number;
   cursor?: string;
 };
