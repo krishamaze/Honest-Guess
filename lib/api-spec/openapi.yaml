@@ -15,7 +15,10 @@ tags:
   - name: friends
     description: Cross-platform friend/contact management
   - name: inbox
-    description: Unified DM inbox
+    description: |
+      Unified DM inbox. Note: Threads direct messaging is not supported by the Threads API (threads-api package).
+      Threads inbox and message endpoints return empty arrays. Send/reply endpoints return 422 for Threads accounts.
+      Instagram DMs are fully functional.
   - name: posts
     description: Social posts management
 

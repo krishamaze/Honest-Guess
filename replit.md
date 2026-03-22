@@ -76,7 +76,7 @@ artifacts-monorepo/
 ## Key Notes
 
 - **One account per platform**: 409 returned if slot occupied
-- **Threads DMs**: not supported by threads-api package (returns empty conversations)
+- **Threads DMs**: **Not supported** — the Threads API (threads-api npm package, which reverse-engineers the Threads mobile app) provides no direct messaging endpoints. The adapter returns empty conversations/messages and throws on send/reply. This is a hard platform limitation; the app surfaces it clearly in the UI with banners and disabled flows. The architecture is ready to support Threads DMs if Meta ever exposes a DM API.
 - **Instagram text-only posts**: not supported; must attach image
 - **BYOC model**: users provide their own credentials; ToS risk is on end user
 - **Credential encryption**: CREDENTIALS_ENCRYPTION_KEY env var (32 chars); uses AES-256-GCM

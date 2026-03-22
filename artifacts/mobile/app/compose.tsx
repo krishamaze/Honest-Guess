@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -8,18 +8,24 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  Platform,
 } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useSendNewMessage, type SocialAccount } from "@workspace/api-client-react";
+import {
+  useListAccounts,
+  useListFriends,
+  useSendNewMessage,
+  type SocialAccount,
+  type Friend,
+  type FriendHandle,
+} from "@workspace/api-client-react";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 
-type Platform2 = "instagram" | "threads";
+type AppPlatform = "instagram" | "threads";
 type Account = SocialAccount;
 
 const PLATFORM_NAMES: Record<string, string> = {
@@ -29,42 +35,70 @@ const PLATFORM_NAMES: Record<string, string> = {
 
 type Step = "platform" | "recipient" | "compose";
 
+interface SelectedRecipient {
+  handle: string;
+  friendId: number | null;
+  displayName: string;
+}
+
 export default function ComposeScreen() {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>("platform");
-  const [selectedPlatform, setSelectedPlatform] = useState<Platform2 | null>(null);
-  const [recipientHandle, setRecipientHandle] = useState("");
+  const [selectedPlatform, setSelectedPlatform] = useState<AppPlatform | null>(null);
+  const [recipient, setRecipient] = useState<SelectedRecipient | null>(null);
+  const [manualHandle, setManualHandle] = useState("");
   const [messageText, setMessageText] = useState("");
   const [sending, setSending] = useState(false);
 
   const { data: accountsData } = useListAccounts();
+  const { data: friendsData } = useListFriends();
   const { mutateAsync: sendNewMessage } = useSendNewMessage();
 
   const accounts: Account[] = accountsData ?? [];
-  const availablePlatforms = accounts.map((a) => a.platform);
+  const friends: Friend[] = friendsData ?? [];
+  const availablePlatforms: AppPlatform[] = accounts.map((a) => a.platform as AppPlatform);
   const selectedAccount = accounts.find((a) => a.platform === selectedPlatform);
 
-  const handleSelectPlatform = (platform: Platform2) => {
+  const platformFriends = useMemo(() => {
+    if (!selectedPlatform) return [];
+    return friends
+      .map((f) => {
+        const handle = f.handles.find((h: FriendHandle) => h.platform === selectedPlatform);
+        if (!handle) return null;
+        return { friend: f, handle };
+      })
+      .filter((x): x is { friend: Friend; handle: FriendHandle } => x !== null);
+  }, [friends, selectedPlatform]);
+
+  const handleSelectPlatform = (platform: AppPlatform) => {
     Haptics.selectionAsync();
     setSelectedPlatform(platform);
     setStep("recipient");
   };
 
-  const handleContinueToCompose = () => {
-    if (!recipientHandle.trim()) return;
+  const handleSelectFriend = (friend: Friend, handle: FriendHandle) => {
     Haptics.selectionAsync();
+    setRecipient({ handle: handle.handle, friendId: friend.id, displayName: friend.displayName });
+    setStep("compose");
+  };
+
+  const handleManualContinue = () => {
+    const h = manualHandle.trim().replace(/^@/, "");
+    if (!h) return;
+    Haptics.selectionAsync();
+    setRecipient({ handle: h, friendId: null, displayName: `@${h}` });
     setStep("compose");
   };
 
   const handleSend = async () => {
-    if (!selectedPlatform || !recipientHandle.trim() || !messageText.trim()) return;
+    if (!selectedPlatform || !recipient || !messageText.trim()) return;
     setSending(true);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await sendNewMessage({
         data: {
           platform: selectedPlatform,
-          recipientHandle: recipientHandle.trim().replace(/^@/, ""),
+          recipientHandle: recipient.handle,
           text: messageText.trim(),
         },
       });
@@ -118,13 +152,14 @@ export default function ComposeScreen() {
                         p === "threads" && styles.threadsCard,
                         p === "threads" && styles.threadsCardDisabled,
                       ]}
-                      onPress={() => p === "threads"
-                        ? Alert.alert(
-                            "Threads DMs Not Supported",
-                            "The Threads API does not support direct messaging. You can still use Threads for posting.",
-                            [{ text: "OK" }]
-                          )
-                        : handleSelectPlatform(p)
+                      onPress={() =>
+                        p === "threads"
+                          ? Alert.alert(
+                              "Threads DMs Not Supported",
+                              "The Threads API does not provide direct messaging access. You can still use Threads for posting.",
+                              [{ text: "OK" }]
+                            )
+                          : handleSelectPlatform(p)
                       }
                     >
                       <PlatformBadge platform={p} size="md" />
@@ -140,7 +175,7 @@ export default function ComposeScreen() {
                     {p === "threads" && (
                       <View style={styles.dmWarning}>
                         <Feather name="info" size={12} color="#48484A" />
-                        <Text style={styles.dmWarningText}>Threads DMs are not supported by the Threads API</Text>
+                        <Text style={styles.dmWarningText}>Threads DMs not available via the Threads API</Text>
                       </View>
                     )}
                   </View>
@@ -160,25 +195,50 @@ export default function ComposeScreen() {
               <Text style={styles.stepLabel2}>{PLATFORM_NAMES[selectedPlatform!]}</Text>
             </View>
             <Text style={styles.stepLabel}>Recipient</Text>
-            <Text style={styles.stepSub}>Enter the {PLATFORM_NAMES[selectedPlatform!]} username.</Text>
+
+            {platformFriends.length > 0 && (
+              <>
+                <Text style={styles.sectionHeader}>From contacts</Text>
+                {platformFriends.map(({ friend, handle }) => (
+                  <TouchableOpacity
+                    key={friend.id}
+                    style={styles.friendRow}
+                    onPress={() => handleSelectFriend(friend, handle)}
+                  >
+                    <View style={styles.friendAvatar}>
+                      <Text style={styles.friendAvatarLetter}>
+                        {friend.displayName.charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={styles.friendInfo}>
+                      <Text style={styles.friendName}>{friend.displayName}</Text>
+                      <Text style={styles.friendHandle}>@{handle.handle}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={16} color="#8E8E93" />
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+
+            <Text style={styles.sectionHeader}>Enter manually</Text>
             <View style={styles.inputWrap}>
               <Text style={styles.atSign}>@</Text>
               <TextInput
                 style={styles.input}
-                value={recipientHandle}
-                onChangeText={setRecipientHandle}
+                value={manualHandle}
+                onChangeText={setManualHandle}
                 placeholder="username"
                 placeholderTextColor="#48484A"
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="next"
-                onSubmitEditing={handleContinueToCompose}
+                onSubmitEditing={handleManualContinue}
               />
             </View>
             <TouchableOpacity
-              style={[styles.primaryBtn, !recipientHandle.trim() && styles.btnDisabled]}
-              onPress={handleContinueToCompose}
-              disabled={!recipientHandle.trim()}
+              style={[styles.primaryBtn, !manualHandle.trim() && styles.btnDisabled]}
+              onPress={handleManualContinue}
+              disabled={!manualHandle.trim()}
             >
               <Text style={styles.primaryBtnText}>Continue</Text>
             </TouchableOpacity>
@@ -188,11 +248,11 @@ export default function ComposeScreen() {
         {step === "compose" && (
           <>
             <View style={styles.backRow}>
-              <TouchableOpacity onPress={() => setStep("recipient")}>
+              <TouchableOpacity onPress={() => { setRecipient(null); setStep("recipient"); }}>
                 <Feather name="arrow-left" size={20} color="#FFFFFF" />
               </TouchableOpacity>
               <PlatformBadge platform={selectedPlatform!} size="md" />
-              <Text style={styles.stepLabel2}>@{recipientHandle}</Text>
+              <Text style={styles.stepLabel2}>{recipient?.displayName}</Text>
             </View>
             <View style={styles.replyLock}>
               <Feather name="lock" size={13} color="#8E8E93" />
@@ -272,6 +332,14 @@ const styles = StyleSheet.create({
     color: "#8E8E93",
     lineHeight: 20,
   },
+  sectionHeader: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    color: "#48484A",
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginTop: 4,
+  },
   backRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -335,6 +403,42 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
   },
+  friendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#1A1A1A",
+    borderWidth: 1,
+    borderColor: "#2C2C2E",
+  },
+  friendAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#2C2C2E",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  friendAvatarLetter: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+    color: "#FFFFFF",
+  },
+  friendInfo: {
+    flex: 1,
+  },
+  friendName: {
+    fontSize: 15,
+    fontFamily: "Inter_500Medium",
+    color: "#FFFFFF",
+  },
+  friendHandle: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    color: "#8E8E93",
+  },
   inputWrap: {
     flexDirection: "row",
     alignItems: "center",
@@ -343,7 +447,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#2C2C2E",
     paddingHorizontal: 14,
-    marginTop: 4,
   },
   atSign: {
     fontSize: 17,
