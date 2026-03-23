@@ -56,8 +56,6 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
-    "instagram-private-api": "^1.46.1",
-    "instagram_mqtt": "^1.2.3",
-    "threads-api": "^1.6.3"
+    "nodejs-mobile-react-native": "^18.20.4"
   }
 }

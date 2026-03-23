@@ -1,0 +1,14 @@
+{
+  "name": "nodejs-bridge",
+  "version": "1.0.0",
+  "description": "Node.js bridge for instagram-private-api. Runs inside nodejs-mobile-react-native on the device.",
+  "main": "main.js",
+  "dependencies": {
+    "instagram-private-api": "^1.46.1",
+    "instagram_mqtt": "^1.2.3",
+    "threads-api": "^1.6.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

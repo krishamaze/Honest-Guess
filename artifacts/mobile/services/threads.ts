@@ -1,41 +1,25 @@
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { ThreadsAPI } = require("threads-api") as { ThreadsAPI: new (opts?: Record<string, string>) => ThreadsAPIClient };
+// Threads service — React Native side.
+// Threads API calls run in the Node.js thread (nodejs-assets/nodejs-project/main.js)
+// via the bridge. Session token is stored in AsyncStorage on the RN side.
 
-interface ThreadsAPIClient {
-  login: () => Promise<void>;
-  getUserIDfromUsername: (username: string) => Promise<string | null>;
-  getUserProfileThreads: (userId: string) => Promise<ThreadsFeedItem[]>;
-  publish: (opts: { text: string }) => Promise<string | null>;
-  delete: (postId: string) => Promise<void>;
-  getSessionState?: () => Record<string, string>;
-}
-
-interface ThreadsFeedItem {
-  id?: string;
-  thread_items?: Array<{
-    post?: {
-      id?: string;
-      caption?: { text?: string };
-      image_versions2?: { candidates?: Array<{ url?: string }> };
-      like_count?: number;
-      text_post_app_info?: { direct_reply_count?: number };
-      taken_at?: number;
-    };
-  }>;
-}
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { bridge } from "./bridge";
 import type { IgPost } from "../types/instagram";
 
 const SESSION_KEY = "threads_session";
 
+type ThreadsSession = {
+  username: string;
+  userId: string;
+  token: string;
+  deviceId: string;
+};
+
 class ThreadsService {
-  private api: ThreadsAPIClient;
   private _username = "";
   private _userId = "";
-
-  constructor() {
-    this.api = new ThreadsAPI();
-  }
+  private _token = "";
+  private _deviceId = "";
 
   get username() {
     return this._username;
@@ -53,20 +37,12 @@ class ThreadsService {
     try {
       const raw = await AsyncStorage.getItem(SESSION_KEY);
       if (!raw) return false;
-      const session = JSON.parse(raw) as {
-        token: string;
-        deviceId: string;
-        userId: string;
-        username: string;
-      };
+      const session = JSON.parse(raw) as ThreadsSession;
       if (session.username !== username) return false;
-      this.api = new ThreadsAPI({
-        token: session.token,
-        deviceId: session.deviceId,
-        userId: session.userId,
-      });
       this._username = session.username;
       this._userId = session.userId;
+      this._token = session.token;
+      this._deviceId = session.deviceId;
       return true;
     } catch {
       return false;
@@ -74,65 +50,57 @@ class ThreadsService {
   }
 
   async login(username: string, password: string): Promise<void> {
-    const api = new ThreadsAPI({ username, password });
-    await api.login();
-    this.api = api;
-    const userId = await api.getUserIDfromUsername(username);
-    if (!userId) throw new Error("Could not resolve Threads user ID after login.");
-    this._username = username;
-    this._userId = userId;
-    const state = api.getSessionState?.() as Record<string, string> | undefined;
-    await AsyncStorage.setItem(
-      SESSION_KEY,
-      JSON.stringify({
-        username,
-        userId,
-        token: state?.token ?? "",
-        deviceId: state?.deviceId ?? "",
-      })
-    );
+    const result = (await bridge.call("TH_LOGIN", { username, password })) as {
+      userId: string;
+      sessionData: ThreadsSession;
+    };
+    const { sessionData } = result;
+    this._username = sessionData.username;
+    this._userId = sessionData.userId;
+    this._token = sessionData.token;
+    this._deviceId = sessionData.deviceId;
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
   }
 
-  async logout(username: string): Promise<void> {
+  async logout(_username: string): Promise<void> {
     await AsyncStorage.removeItem(SESSION_KEY);
     this._username = "";
     this._userId = "";
-    this.api = new ThreadsAPI();
+    this._token = "";
+    this._deviceId = "";
   }
 
   async getPosts(limit = 20): Promise<IgPost[]> {
     if (!this._userId) return [];
-    const threads = await this.api.getUserProfileThreads(this._userId);
-    return threads.slice(0, limit).map((thread: ThreadsFeedItem) => {
-      const post = thread.thread_items?.[0]?.post;
-      return {
-        id: post?.id ?? thread.id ?? "",
-        platform: "threads" as const,
-        accountId: 0,
-        text: post?.caption?.text ?? "",
-        imageUrl: post?.image_versions2?.candidates?.[0]?.url ?? undefined,
-        likesCount: post?.like_count ?? 0,
-        commentsCount: post?.text_post_app_info?.direct_reply_count ?? 0,
-        createdAt: post?.taken_at ? new Date(post.taken_at * 1000).toISOString() : new Date().toISOString(),
-      };
-    });
+    const result = (await bridge.call("TH_GET_POSTS", {
+      username: this._username,
+      limit,
+      userId: this._userId,
+      token: this._token,
+      deviceId: this._deviceId,
+    })) as { posts: IgPost[] };
+    return result.posts;
   }
 
   async createPost(text: string): Promise<IgPost> {
-    const id = await this.api.publish({ text });
-    return {
-      id: id ?? Date.now().toString(),
-      platform: "threads" as const,
-      accountId: 0,
+    const result = (await bridge.call("TH_CREATE_POST", {
+      username: this._username,
       text,
-      likesCount: 0,
-      commentsCount: 0,
-      createdAt: new Date().toISOString(),
-    };
+      userId: this._userId,
+      token: this._token,
+      deviceId: this._deviceId,
+    })) as { post: IgPost };
+    return result.post;
   }
 
   async deletePost(postId: string): Promise<void> {
-    await this.api.delete(postId);
+    await bridge.call("TH_DELETE_POST", {
+      username: this._username,
+      postId,
+      userId: this._userId,
+      token: this._token,
+      deviceId: this._deviceId,
+    });
   }
 }
 
