@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { eq, and } from "drizzle-orm";
 import { db, friendsTable, friendPlatformHandlesTable } from "@workspace/db";
-import type { Platform } from "../adapters";
+type Platform = "instagram" | "threads";
 
 const router: IRouter = Router();
 

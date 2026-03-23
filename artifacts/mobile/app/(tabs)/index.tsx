@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -13,8 +13,10 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListConversations, useSyncInbox, type Conversation } from "@workspace/api-client-react";
+import { useListAccounts } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
+import { igService } from "@/services/instagram";
+import type { IgConversation } from "@/types/instagram";
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -30,7 +32,7 @@ function formatTime(iso: string) {
   return d.toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
-function ConversationRow({ item }: { item: Conversation }) {
+function ConversationRow({ item }: { item: IgConversation }) {
   const handlePress = useCallback(() => {
     Haptics.selectionAsync();
     router.push({
@@ -57,11 +59,7 @@ function ConversationRow({ item }: { item: Conversation }) {
   const avatarText = item.platform === "instagram" ? "#E1306C" : "#AAAAAA";
 
   return (
-    <TouchableOpacity
-      style={styles.row}
-      onPress={handlePress}
-      activeOpacity={0.65}
-    >
+    <TouchableOpacity style={styles.row} onPress={handlePress} activeOpacity={0.65}>
       <View style={[styles.avatar, { backgroundColor: avatarColor, borderColor: avatarBorder }]}>
         <Text style={[styles.avatarText, { color: avatarText }]}>{initials || "?"}</Text>
       </View>
@@ -91,23 +89,62 @@ function ConversationRow({ item }: { item: Conversation }) {
 
 export default function InboxScreen() {
   const insets = useSafeAreaInsets();
+  const [conversations, setConversations] = useState<IgConversation[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const { data, isLoading, error, refetch } = useListConversations();
-  const { mutateAsync: syncInbox } = useSyncInbox();
+  const { data: accountsData } = useListAccounts();
+  const accounts = accountsData ?? [];
 
-  const conversations: Conversation[] = data?.conversations ?? [];
+  const loadInbox = useCallback(async () => {
+    const igAccount = accounts.find((a) => a.platform === "instagram");
+    if (!igAccount) {
+      setError("no_account");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      if (!igService.isLoggedIn()) {
+        const restored = await igService.loginBySession(igAccount.username);
+        if (!restored) {
+          setError("not_logged_in");
+          setLoading(false);
+          return;
+        }
+      }
+      const items = await igService.getInbox();
+      const withId = items.map((c) => ({ ...c, accountId: igAccount.id }));
+      setConversations(withId);
+      setError(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load inbox";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [accounts]);
+
+  useEffect(() => {
+    if (accounts.length > 0) {
+      loadInbox();
+    } else if (accountsData !== undefined) {
+      setError("no_account");
+      setLoading(false);
+    }
+  }, [accountsData]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    try {
-      await syncInbox();
-      await refetch();
-    } catch {}
+    await loadInbox();
     setRefreshing(false);
-  }, [refetch, syncInbox]);
+  }, [loadInbox]);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+
+  const noAccount = error === "no_account";
+  const notLoggedIn = error === "not_logged_in";
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
@@ -124,15 +161,43 @@ export default function InboxScreen() {
         </TouchableOpacity>
       </View>
 
-      {isLoading ? (
+      {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator color="#FFFFFF" />
+          <Text style={styles.emptySubtitle}>Loading your inbox…</Text>
+        </View>
+      ) : noAccount ? (
+        <View style={styles.centered}>
+          <Feather name="wifi-off" size={40} color="#48484A" />
+          <Text style={styles.emptyTitle}>No account connected</Text>
+          <Text style={styles.emptySubtitle}>Add Instagram in Settings to see your messages.</Text>
+          <TouchableOpacity
+            style={styles.settingsBtn}
+            onPress={() => router.push("/(tabs)/settings")}
+          >
+            <Text style={styles.settingsBtnText}>Go to Settings</Text>
+          </TouchableOpacity>
+        </View>
+      ) : notLoggedIn ? (
+        <View style={styles.centered}>
+          <Feather name="log-in" size={40} color="#48484A" />
+          <Text style={styles.emptyTitle}>Session expired</Text>
+          <Text style={styles.emptySubtitle}>Re-connect your Instagram account in Settings.</Text>
+          <TouchableOpacity
+            style={styles.settingsBtn}
+            onPress={() => router.push("/(tabs)/settings")}
+          >
+            <Text style={styles.settingsBtnText}>Go to Settings</Text>
+          </TouchableOpacity>
         </View>
       ) : error ? (
         <View style={styles.centered}>
-          <Feather name="wifi-off" size={40} color="#48484A" />
-          <Text style={styles.emptyTitle}>Connect an account</Text>
-          <Text style={styles.emptySubtitle}>Add Instagram or Threads in Settings to see your messages.</Text>
+          <Feather name="alert-circle" size={40} color="#48484A" />
+          <Text style={styles.emptyTitle}>Could not load inbox</Text>
+          <Text style={styles.emptySubtitle}>{error}</Text>
+          <TouchableOpacity style={styles.settingsBtn} onPress={loadInbox}>
+            <Text style={styles.settingsBtnText}>Retry</Text>
+          </TouchableOpacity>
         </View>
       ) : conversations.length === 0 ? (
         <View style={styles.centered}>
@@ -144,19 +209,14 @@ export default function InboxScreen() {
         <FlatList
           data={conversations}
           keyExtractor={(item) => `${item.platform}:${item.id}`}
-          renderItem={({ item }) => <ConversationRow item={item as Conversation} />}
+          renderItem={({ item }) => <ConversationRow item={item} />}
           refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor="#FFFFFF"
-            />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFFFFF" />
           }
           contentContainerStyle={{
             paddingBottom: Platform.OS === "web" ? 34 : insets.bottom + 80,
           }}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          scrollEnabled={conversations.length > 0}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -211,6 +271,18 @@ const styles = StyleSheet.create({
     color: "#8E8E93",
     textAlign: "center",
     lineHeight: 20,
+  },
+  settingsBtn: {
+    marginTop: 8,
+    backgroundColor: "#1A1A1A",
+    borderRadius: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  settingsBtnText: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    color: "#0A84FF",
   },
   row: {
     flexDirection: "row",

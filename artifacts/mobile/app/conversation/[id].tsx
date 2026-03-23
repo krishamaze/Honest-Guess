@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -14,11 +14,12 @@ import { useLocalSearchParams, useNavigation } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useGetConversationMessages, useSendReply, type Message } from "@workspace/api-client-react";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useLayoutEffect } from "react";
+import { igService } from "@/services/instagram";
+import type { IgMessage } from "@/types/instagram";
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -35,7 +36,7 @@ function formatDateGroup(iso: string) {
   return d.toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric" });
 }
 
-function MessageBubble({ msg, showDate }: { msg: Message; showDate: boolean }) {
+function MessageBubble({ msg, showDate }: { msg: IgMessage; showDate: boolean }) {
   const isMe = msg.isFromMe;
   return (
     <View>
@@ -48,12 +49,7 @@ function MessageBubble({ msg, showDate }: { msg: Message; showDate: boolean }) {
             <PlatformBadge platform={msg.platform} size="sm" />
           </View>
         )}
-        <View
-          style={[
-            styles.bubble,
-            isMe ? styles.bubbleMe : styles.bubbleThem,
-          ]}
-        >
+        <View style={[styles.bubble, isMe ? styles.bubbleMe : styles.bubbleThem]}>
           {!isMe && <Text style={styles.senderName}>{msg.senderName}</Text>}
           <Text style={[styles.bubbleText, isMe ? styles.bubbleTextMe : styles.bubbleTextThem]}>
             {msg.text || ""}
@@ -81,9 +77,11 @@ export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
+  const [messages, setMessages] = useState<IgMessage[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const platform = params.platform as "instagram" | "threads";
-  const accountId = parseInt(params.accountId ?? "0");
+  const isThreads = platform === "threads";
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -99,15 +97,24 @@ export default function ConversationScreen() {
     });
   }, [navigation, params, platform]);
 
-  const {
-    data,
-    isLoading,
-    refetch,
-  } = useGetConversationMessages(params.id, { accountId, limit: 50 });
+  const loadMessages = useCallback(async () => {
+    if (isThreads) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const items = await igService.getMessages(params.id);
+      setMessages(items);
+    } catch (err: unknown) {
+      Alert.alert("Error", getErrorMessage(err, "Could not load messages."));
+    } finally {
+      setLoading(false);
+    }
+  }, [params.id, isThreads]);
 
-  const { mutateAsync: sendReply } = useSendReply();
-
-  const messages: Message[] = (data?.messages ?? []).slice().reverse();
+  useEffect(() => {
+    loadMessages();
+  }, [loadMessages]);
 
   const handleSend = useCallback(async () => {
     if (!replyText.trim() || sending) return;
@@ -116,22 +123,19 @@ export default function ConversationScreen() {
     setReplyText("");
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      await sendReply({
-        conversationId: params.id,
-        data: { text, accountId },
-      });
-      await refetch();
+      const sent = await igService.sendMessage(params.id, text);
+      setMessages((prev) => [sent, ...prev]);
     } catch (err: unknown) {
       setReplyText(text);
       Alert.alert("Send failed", getErrorMessage(err));
     } finally {
       setSending(false);
     }
-  }, [replyText, sending, params.id, accountId, sendReply, refetch]);
+  }, [replyText, sending, params.id]);
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const isThreads = platform === "threads";
+  const displayMessages = [...messages].reverse();
 
   return (
     <KeyboardAvoidingView
@@ -148,11 +152,11 @@ export default function ConversationScreen() {
         </View>
       )}
 
-      {isLoading ? (
+      {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator color="#FFFFFF" />
         </View>
-      ) : messages.length === 0 ? (
+      ) : displayMessages.length === 0 ? (
         <View style={styles.centered}>
           <Feather name="message-circle" size={40} color="#2C2C2E" />
           <Text style={styles.emptyText}>
@@ -163,11 +167,11 @@ export default function ConversationScreen() {
         </View>
       ) : (
         <FlatList
-          data={messages}
+          data={displayMessages}
           keyExtractor={(item) => item.id}
           inverted
           renderItem={({ item, index }) => {
-            const nextMsg = messages[index + 1];
+            const nextMsg = displayMessages[index + 1];
             const showDate = !nextMsg || formatDateGroup(item.sentAt) !== formatDateGroup(nextMsg.sentAt);
             return <MessageBubble msg={item} showDate={showDate} />;
           }}

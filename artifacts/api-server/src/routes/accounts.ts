@@ -1,9 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, socialAccountsTable } from "@workspace/db";
-import { encrypt } from "../lib/crypto";
-import { createAdapter, invalidateCache, getAuthenticatedAdapter } from "../adapters";
-import type { Platform } from "../adapters";
 
 const router: IRouter = Router();
 
@@ -45,15 +42,14 @@ router.get("/accounts/:id", async (req, res) => {
 });
 
 router.post("/accounts", async (req, res) => {
-  const { platform, username, password, nickname } = req.body as {
-    platform: Platform;
+  const { platform, username, nickname } = req.body as {
+    platform: "instagram" | "threads";
     username: string;
-    password: string;
     nickname: string;
   };
 
-  if (!platform || !username || !password || !nickname) {
-    res.status(400).json({ error: "invalid_request", message: "Missing required fields" });
+  if (!platform || !username || !nickname) {
+    res.status(400).json({ error: "invalid_request", message: "platform, username, and nickname are required" });
     return;
   }
 
@@ -70,28 +66,13 @@ router.post("/accounts", async (req, res) => {
     return;
   }
 
-  let validated = false;
-  try {
-    const adapter = createAdapter(platform);
-    validated = await adapter.validateCredentials({ username, password });
-  } catch (err) {
-    req.log.warn({ err }, "Credential validation failed");
-  }
-
-  if (!validated) {
-    res.status(401).json({ error: "invalid_credentials", message: "Could not authenticate with the platform. Check your credentials." });
-    return;
-  }
-
-  const encryptedCredentials = encrypt(JSON.stringify({ username, password }));
-
   const [created] = await db
     .insert(socialAccountsTable)
     .values({
       platform,
       username,
       nickname,
-      encryptedCredentials,
+      encryptedCredentials: null,
       status: "active",
     })
     .returning({
@@ -109,7 +90,7 @@ router.post("/accounts", async (req, res) => {
 
 router.put("/accounts/:id", async (req, res) => {
   const id = parseInt(req.params.id);
-  const { nickname, password } = req.body as { nickname?: string; password?: string };
+  const { nickname } = req.body as { nickname?: string };
 
   const [existing] = await db
     .select()
@@ -121,21 +102,12 @@ router.put("/accounts/:id", async (req, res) => {
     return;
   }
 
-  const updates: Partial<typeof socialAccountsTable.$inferInsert> = {
-    updatedAt: new Date(),
-  };
-
-  if (nickname) updates.nickname = nickname;
-
-  if (password) {
-    const newEncrypted = encrypt(JSON.stringify({ username: existing.username, password }));
-    updates.encryptedCredentials = newEncrypted;
-    invalidateCache(`${existing.platform}:${id}`);
-  }
-
   const [updated] = await db
     .update(socialAccountsTable)
-    .set(updates)
+    .set({
+      ...(nickname ? { nickname } : {}),
+      updatedAt: new Date(),
+    })
     .where(eq(socialAccountsTable.id, id))
     .returning({
       id: socialAccountsTable.id,
@@ -161,8 +133,6 @@ router.delete("/accounts/:id", async (req, res) => {
     res.status(404).json({ error: "not_found", message: "Account not found" });
     return;
   }
-
-  invalidateCache(`${existing.platform}:${id}`);
 
   await db.delete(socialAccountsTable).where(eq(socialAccountsTable.id, id));
   res.status(204).end();

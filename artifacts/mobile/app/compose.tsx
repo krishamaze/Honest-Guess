@@ -16,11 +16,11 @@ import * as Haptics from "expo-haptics";
 import {
   useListAccounts,
   useListFriends,
-  useSendNewMessage,
   type SocialAccount,
   type Friend,
   type FriendHandle,
 } from "@workspace/api-client-react";
+import { igService } from "@/services/instagram";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -52,7 +52,6 @@ export default function ComposeScreen() {
 
   const { data: accountsData } = useListAccounts();
   const { data: friendsData } = useListFriends();
-  const { mutateAsync: sendNewMessage } = useSendNewMessage();
 
   const accounts: Account[] = accountsData ?? [];
   const friends: Friend[] = friendsData ?? [];
@@ -92,16 +91,18 @@ export default function ComposeScreen() {
 
   const handleSend = async () => {
     if (!selectedPlatform || !recipient || !messageText.trim()) return;
+    if (selectedPlatform !== "instagram") {
+      Alert.alert("Not supported", "Direct messages are only available on Instagram.");
+      return;
+    }
     setSending(true);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await sendNewMessage({
-        data: {
-          platform: selectedPlatform,
-          recipientHandle: recipient.handle,
-          text: messageText.trim(),
-        },
-      });
+      if (!igService.isLoggedIn()) {
+        const igAccount = accounts.find((a) => a.platform === "instagram");
+        if (igAccount) await igService.loginBySession(igAccount.username);
+      }
+      await igService.sendNewMessage(recipient.handle, messageText.trim());
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch (err: unknown) {

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -14,16 +14,25 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useListPosts, useDeletePost, getListPostsQueryKey, type SocialAccount, type Post as ApiPost } from "@workspace/api-client-react";
+import { useListAccounts, type SocialAccount } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
-
-type Post = ApiPost;
+import { igService } from "@/services/instagram";
+import { threadsService } from "@/services/threads";
+import type { IgPost } from "@/types/instagram";
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function PostCard({ post, accountNickname, onDelete }: { post: Post; accountNickname: string; onDelete: () => void }) {
+function PostCard({
+  post,
+  accountNickname,
+  onDelete,
+}: {
+  post: IgPost;
+  accountNickname: string;
+  onDelete: () => void;
+}) {
   return (
     <View style={styles.card}>
       <View style={styles.cardHeader}>
@@ -56,39 +65,58 @@ function PostCard({ post, accountNickname, onDelete }: { post: Post; accountNick
 export default function PostsScreen() {
   const insets = useSafeAreaInsets();
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+  const [posts, setPosts] = useState<IgPost[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const { data: accountsData } = useListAccounts();
   const accounts: SocialAccount[] = accountsData ?? [];
 
   const activeAccountId = selectedAccountId ?? accounts[0]?.id ?? null;
+  const activeAccount = accounts.find((a) => a.id === activeAccountId);
 
-  const {
-    data: postsData,
-    isLoading,
-    refetch,
-  } = useListPosts(
-    { accountId: activeAccountId ?? 0 },
-    {
-      query: {
-        queryKey: getListPostsQueryKey({ accountId: activeAccountId ?? 0 }),
-        enabled: !!activeAccountId,
-      },
+  const loadPosts = useCallback(async () => {
+    if (!activeAccount) {
+      setLoading(false);
+      return;
     }
-  );
+    try {
+      let items: IgPost[] = [];
+      if (activeAccount.platform === "instagram") {
+        if (!igService.isLoggedIn()) {
+          await igService.loginBySession(activeAccount.username);
+        }
+        items = await igService.getMyPosts();
+      } else {
+        if (!threadsService.isLoggedIn()) {
+          await threadsService.loginBySession(activeAccount.username);
+        }
+        items = await threadsService.getPosts();
+      }
+      setPosts(items);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load posts";
+      Alert.alert("Error", msg);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeAccount]);
 
-  const { mutateAsync: deletePost } = useDeletePost();
-
-  const posts: Post[] = postsData?.posts ?? [];
+  useEffect(() => {
+    if (accountsData !== undefined) {
+      setLoading(true);
+      loadPosts();
+    }
+  }, [activeAccountId, accountsData]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
+    await loadPosts();
     setRefreshing(false);
-  }, [refetch]);
+  }, [loadPosts]);
 
   const handleDelete = useCallback(
-    (post: Post) => {
+    (post: IgPost) => {
       Alert.alert("Delete Post", "Remove this post from your profile?", [
         { text: "Cancel", style: "cancel" },
         {
@@ -97,8 +125,12 @@ export default function PostsScreen() {
           onPress: async () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
             try {
-              await deletePost({ postId: post.id, params: { accountId: post.accountId } });
-              refetch();
+              if (post.platform === "instagram") {
+                await igService.deletePost(post.id);
+              } else {
+                await threadsService.deletePost(post.id);
+              }
+              setPosts((prev) => prev.filter((p) => p.id !== post.id));
             } catch {
               Alert.alert("Error", "Failed to delete post. Please try again.");
             }
@@ -106,11 +138,10 @@ export default function PostsScreen() {
         },
       ]);
     },
-    [deletePost, refetch]
+    []
   );
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const activeAccount = accounts.find((a) => a.id === activeAccountId);
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
@@ -131,7 +162,9 @@ export default function PostsScreen() {
         <View style={styles.centered}>
           <Feather name="grid" size={48} color="#2C2C2E" />
           <Text style={styles.emptyTitle}>No accounts connected</Text>
-          <Text style={styles.emptySubtitle}>Connect Instagram or Threads in Settings to manage your posts.</Text>
+          <Text style={styles.emptySubtitle}>
+            Connect Instagram or Threads in Settings to manage your posts.
+          </Text>
         </View>
       ) : (
         <>
@@ -139,17 +172,14 @@ export default function PostsScreen() {
             {accounts.map((acc) => (
               <TouchableOpacity
                 key={acc.id}
-                style={[
-                  styles.accountTab,
-                  (activeAccountId === acc.id) && styles.accountTabActive,
-                ]}
+                style={[styles.accountTab, activeAccountId === acc.id && styles.accountTabActive]}
                 onPress={() => setSelectedAccountId(acc.id)}
               >
                 <PlatformBadge platform={acc.platform} size="sm" />
                 <Text
                   style={[
                     styles.accountTabText,
-                    (activeAccountId === acc.id) && styles.accountTabTextActive,
+                    activeAccountId === acc.id && styles.accountTabTextActive,
                   ]}
                 >
                   {acc.nickname}
@@ -158,7 +188,7 @@ export default function PostsScreen() {
             ))}
           </View>
 
-          {isLoading ? (
+          {loading ? (
             <View style={styles.centered}>
               <ActivityIndicator color="#FFFFFF" />
             </View>
@@ -166,7 +196,9 @@ export default function PostsScreen() {
             <View style={styles.centered}>
               <Feather name="file-text" size={40} color="#2C2C2E" />
               <Text style={styles.emptyTitle}>No posts yet</Text>
-              <Text style={styles.emptySubtitle}>Posts from {activeAccount?.nickname ?? "this account"} will appear here.</Text>
+              <Text style={styles.emptySubtitle}>
+                Posts from {activeAccount?.nickname ?? "this account"} will appear here.
+              </Text>
             </View>
           ) : (
             <FlatList
@@ -174,9 +206,9 @@ export default function PostsScreen() {
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
                 <PostCard
-                  post={item as Post}
+                  post={item}
                   accountNickname={activeAccount?.nickname ?? ""}
-                  onDelete={() => handleDelete(item as Post)}
+                  onDelete={() => handleDelete(item)}
                 />
               )}
               refreshControl={

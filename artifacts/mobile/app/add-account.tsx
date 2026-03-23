@@ -12,58 +12,197 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useCreateAccount } from "@workspace/api-client-react";
+import { useCreateAccount, useListAccounts } from "@workspace/api-client-react";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { igService } from "@/services/instagram";
+import { threadsService } from "@/services/threads";
 
 type Platform = "instagram" | "threads";
+type LoginStep = "credentials" | "two_factor" | "challenge";
 
 const PLATFORM_NAMES: Record<string, string> = {
   instagram: "Instagram",
   threads: "Threads",
 };
 
-const PLATFORM_HINTS: Record<string, string> = {
-  instagram: "Uses Instagram Private API with your personal credentials.",
-  threads: "Uses Threads API with your personal credentials.",
+const PLATFORM_COLORS: Record<string, string> = {
+  instagram: "#E1306C",
+  threads: "#AAAAAA",
 };
 
 export default function AddAccountScreen() {
   const params = useLocalSearchParams<{ platform?: string }>();
   const platform = (params.platform as Platform) ?? "instagram";
 
+  const [step, setStep] = useState<LoginStep>("credentials");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [codeValue, setCodeValue] = useState("");
+  const [twoFactorId, setTwoFactorId] = useState("");
+  const [totpOn, setTotpOn] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const { mutateAsync: createAccount } = useCreateAccount();
+  const { refetch: refetchAccounts } = useListAccounts();
 
-  const handleConnect = async () => {
-    if (!username.trim() || !password || !nickname.trim()) return;
+  const registerAndNavigate = async (resolvedUsername: string) => {
+    const nick = nickname.trim() || resolvedUsername;
+    try {
+      await createAccount({
+        data: { platform, username: resolvedUsername, nickname: nick },
+      });
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, "");
+      if (!msg.toLowerCase().includes("already")) {
+        Alert.alert("Warning", `Logged in, but could not save account: ${msg}`);
+      }
+    }
+    await refetchAccounts();
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    router.back();
+  };
+
+  const handleConnectInstagram = async () => {
+    const u = username.trim().replace(/^@/, "");
+    if (!u || !password) return;
     setLoading(true);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await createAccount({
-        data: {
-          platform,
-          username: username.trim().replace(/^@/, ""),
-          password,
-          nickname: nickname.trim(),
-        },
-      });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.back();
+      const result = await igService.login(u, password);
+      if (result.type === "success") {
+        await registerAndNavigate(igService.username || u);
+      } else if (result.type === "two_factor" && result.twoFactorInfo) {
+        setTwoFactorId(result.twoFactorInfo.twoFactorIdentifier);
+        setTotpOn(result.twoFactorInfo.totpTwoFactorOn);
+        setStep("two_factor");
+      } else if (result.type === "challenge") {
+        setStep("challenge");
+      }
     } catch (err: unknown) {
-      Alert.alert("Connection failed", getErrorMessage(err, "Could not connect account. Check your credentials."));
+      Alert.alert("Login failed", getErrorMessage(err, "Could not connect Instagram. Check your credentials."));
     } finally {
       setLoading(false);
     }
   };
 
-  const canSubmit = username.trim() && password && nickname.trim() && !loading;
+  const handleConnectThreads = async () => {
+    const u = username.trim().replace(/^@/, "");
+    if (!u || !password) return;
+    setLoading(true);
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      await threadsService.login(u, password);
+      await registerAndNavigate(threadsService.username || u);
+    } catch (err: unknown) {
+      Alert.alert("Login failed", getErrorMessage(err, "Could not connect Threads. Check your credentials."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConnect = () => {
+    if (platform === "instagram") handleConnectInstagram();
+    else handleConnectThreads();
+  };
+
+  const handle2FA = async () => {
+    if (!codeValue.trim()) return;
+    setLoading(true);
+    try {
+      const u = username.trim().replace(/^@/, "");
+      await igService.twoFactorLogin({
+        username: u,
+        verificationCode: codeValue.trim(),
+        twoFactorIdentifier: twoFactorId,
+        totpTwoFactorOn: totpOn,
+      });
+      await registerAndNavigate(igService.username || u);
+    } catch (err: unknown) {
+      Alert.alert("Verification failed", getErrorMessage(err, "Invalid verification code."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleChallenge = async () => {
+    if (!codeValue.trim()) return;
+    setLoading(true);
+    try {
+      const u = username.trim().replace(/^@/, "");
+      await igService.sendChallengeCode(codeValue.trim());
+      await registerAndNavigate(igService.username || u);
+    } catch (err: unknown) {
+      Alert.alert("Verification failed", getErrorMessage(err, "Invalid security code."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const canSubmit = username.trim() && password && !loading;
+
+  if (step === "two_factor" || step === "challenge") {
+    const title = step === "two_factor" ? "Two-Factor Auth" : "Security Check";
+    const hint =
+      step === "two_factor"
+        ? totpOn
+          ? "Enter the 6-digit code from your authenticator app."
+          : "Enter the 6-digit code sent to your phone or email."
+        : "Instagram sent a security code to verify your identity.";
+    const onSubmit = step === "two_factor" ? handle2FA : handleChallenge;
+
+    return (
+      <KeyboardAvoidingView style={styles.container} behavior="padding">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.platformHeader}>
+            <PlatformBadge platform={platform} size="md" />
+            <Text style={styles.platformTitle}>{title}</Text>
+          </View>
+
+          <View style={styles.hintBox}>
+            <Feather name="shield" size={14} color="#8E8E93" />
+            <Text style={styles.hintText}>{hint}</Text>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Verification Code</Text>
+            <TextInput
+              style={styles.inputSolo}
+              value={codeValue}
+              onChangeText={setCodeValue}
+              placeholder="000000"
+              placeholderTextColor="#48484A"
+              keyboardType="number-pad"
+              maxLength={8}
+              autoFocus
+            />
+          </View>
+
+          <TouchableOpacity
+            style={[styles.connectBtn, { backgroundColor: "#0A84FF" }, !codeValue.trim() && styles.btnDisabled]}
+            onPress={onSubmit}
+            disabled={!codeValue.trim() || loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <Text style={styles.connectBtnText}>Verify</Text>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => { setStep("credentials"); setCodeValue(""); }}
+          >
+            <Text style={styles.backBtnText}>← Back to login</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior="padding">
@@ -74,9 +213,10 @@ export default function AddAccountScreen() {
         </View>
 
         <View style={styles.hintBox}>
-          <Feather name="info" size={14} color="#8E8E93" />
+          <Feather name="smartphone" size={14} color="#8E8E93" />
           <Text style={styles.hintText}>
-            {PLATFORM_HINTS[platform]} Your credentials are encrypted and stored locally.
+            Your credentials are used on-device only to authenticate with {PLATFORM_NAMES[platform]}.
+            Nothing is sent to or stored on any server.
           </Text>
         </View>
 
@@ -128,19 +268,23 @@ export default function AddAccountScreen() {
             placeholder="e.g. My Instagram"
             placeholderTextColor="#48484A"
             returnKeyType="done"
-            onSubmitEditing={handleConnect}
           />
         </View>
 
         <View style={styles.warningBox}>
           <Feather name="alert-triangle" size={14} color="#FF9F0A" />
           <Text style={styles.warningText}>
-            Using personal credentials with third-party tools may violate the platform's Terms of Service. You are responsible for your account's compliance.
+            Using personal credentials with third-party tools may violate {PLATFORM_NAMES[platform]}&apos;s Terms of Service.
+            You are responsible for your account&apos;s compliance.
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.connectBtn, !canSubmit && styles.btnDisabled]}
+          style={[
+            styles.connectBtn,
+            { backgroundColor: PLATFORM_COLORS[platform] },
+            !canSubmit && styles.btnDisabled,
+          ]}
           onPress={handleConnect}
           disabled={!canSubmit}
         >
@@ -148,8 +292,8 @@ export default function AddAccountScreen() {
             <ActivityIndicator color="#FFFFFF" size="small" />
           ) : (
             <>
-              <Feather name="link" size={16} color="#FFFFFF" />
-              <Text style={styles.connectBtnText}>Connect Account</Text>
+              <Feather name="log-in" size={16} color="#FFFFFF" />
+              <Text style={styles.connectBtnText}>Connect {PLATFORM_NAMES[platform]}</Text>
             </>
           )}
         </TouchableOpacity>
@@ -259,7 +403,6 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   connectBtn: {
-    backgroundColor: "#0A84FF",
     borderRadius: 14,
     height: 52,
     flexDirection: "row",
@@ -275,5 +418,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: "Inter_600SemiBold",
     color: "#FFFFFF",
+  },
+  backBtn: {
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  backBtnText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    color: "#8E8E93",
   },
 });

@@ -54,5 +54,10 @@
     "typescript": "~5.9.2",
     "zod": "catalog:",
     "zod-validation-error": "^3.4.0"
+  },
+  "dependencies": {
+    "instagram-private-api": "^1.46.1",
+    "instagram_mqtt": "^1.2.3",
+    "threads-api": "^1.6.3"
   }
 }

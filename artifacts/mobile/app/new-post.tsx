@@ -14,10 +14,12 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
-import { useListAccounts, useCreatePost, type SocialAccount } from "@workspace/api-client-react";
+import { useListAccounts, type SocialAccount } from "@workspace/api-client-react";
 import { getErrorMessage } from "@/utils/errorMessage";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { igService } from "@/services/instagram";
+import { threadsService } from "@/services/threads";
 
 type Account = SocialAccount;
 
@@ -30,11 +32,9 @@ export default function NewPostScreen() {
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [postText, setPostText] = useState("");
   const [imageUri, setImageUri] = useState<string | null>(null);
-  const [imageBlob, setImageBlob] = useState<Blob | null>(null);
   const [posting, setPosting] = useState(false);
 
   const { data: accountsData } = useListAccounts();
-  const { mutateAsync: createPost } = useCreatePost();
 
   const accounts: Account[] = accountsData ?? [];
   const activeAccountId = selectedAccountId ?? accounts[0]?.id ?? null;
@@ -52,25 +52,23 @@ export default function NewPostScreen() {
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
-      const uri = result.assets[0].uri;
-      setImageUri(uri);
-      const blob = await fetch(uri).then((r) => r.blob());
-      setImageBlob(blob);
+      setImageUri(result.assets[0].uri);
     }
   };
 
   const handlePost = async () => {
-    if (!activeAccountId || !postText.trim()) return;
+    if (!activeAccount || !postText.trim()) return;
+    if (activeAccount.platform === "instagram" && !imageUri) return;
     setPosting(true);
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await createPost({
-        data: {
-          accountId: activeAccountId,
-          text: postText.trim(),
-          ...(imageBlob ? { image: imageBlob } : {}),
-        },
-      });
+      if (activeAccount.platform === "instagram") {
+        if (!igService.isLoggedIn()) await igService.loginBySession(activeAccount.username);
+        await igService.createPost(postText.trim(), imageUri!);
+      } else {
+        if (!threadsService.isLoggedIn()) await threadsService.loginBySession(activeAccount.username);
+        await threadsService.createPost(postText.trim());
+      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
     } catch (err: unknown) {
@@ -79,6 +77,9 @@ export default function NewPostScreen() {
       setPosting(false);
     }
   };
+
+  const isInstagram = activeAccount?.platform === "instagram";
+  const canPost = postText.trim() && !posting && (!isInstagram || !!imageUri);
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior="padding">
@@ -94,10 +95,7 @@ export default function NewPostScreen() {
               {accounts.map((acc) => (
                 <TouchableOpacity
                   key={acc.id}
-                  style={[
-                    styles.accountChip,
-                    acc.id === activeAccountId && styles.accountChipActive,
-                  ]}
+                  style={[styles.accountChip, acc.id === activeAccountId && styles.accountChipActive]}
                   onPress={() => {
                     Haptics.selectionAsync();
                     setSelectedAccountId(acc.id);
@@ -111,10 +109,12 @@ export default function NewPostScreen() {
               ))}
             </View>
 
-            {activeAccount?.platform === "instagram" && !imageBlob && (
+            {isInstagram && !imageUri && (
               <View style={styles.igWarning}>
                 <Feather name="info" size={14} color="#E1306C" />
-                <Text style={styles.igWarningText}>Instagram requires an image to create a post.</Text>
+                <Text style={styles.igWarningText}>
+                  Instagram requires an image to create a post.
+                </Text>
               </View>
             )}
 
@@ -122,7 +122,11 @@ export default function NewPostScreen() {
               style={styles.textarea}
               value={postText}
               onChangeText={setPostText}
-              placeholder={`What's on your mind?`}
+              placeholder={
+                isInstagram
+                  ? "Write a caption…"
+                  : "What's on your mind?"
+              }
               placeholderTextColor="#48484A"
               multiline
               textAlignVertical="top"
@@ -137,7 +141,7 @@ export default function NewPostScreen() {
                 <Image source={{ uri: imageUri }} style={styles.imagePreview} />
                 <TouchableOpacity
                   style={styles.removeImage}
-                  onPress={() => { setImageUri(null); setImageBlob(null); }}
+                  onPress={() => setImageUri(null)}
                 >
                   <Feather name="x" size={14} color="#FFFFFF" />
                 </TouchableOpacity>
@@ -145,24 +149,25 @@ export default function NewPostScreen() {
             ) : (
               <TouchableOpacity style={styles.imageBtn} onPress={pickImage}>
                 <Feather name="image" size={18} color="#8E8E93" />
-                <Text style={styles.imageBtnText}>Attach photo</Text>
+                <Text style={styles.imageBtnText}>
+                  {isInstagram ? "Attach photo (required)" : "Attach photo (optional)"}
+                </Text>
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
-              style={[
-                styles.postBtn,
-                (!postText.trim() || posting || (activeAccount?.platform === "instagram" && !imageBlob)) && styles.btnDisabled,
-              ]}
+              style={[styles.postBtn, !canPost && styles.btnDisabled]}
               onPress={handlePost}
-              disabled={!postText.trim() || posting || (activeAccount?.platform === "instagram" && !imageBlob)}
+              disabled={!canPost}
             >
               {posting ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <>
                   <Feather name="send" size={16} color="#FFFFFF" />
-                  <Text style={styles.postBtnText}>Publish</Text>
+                  <Text style={styles.postBtnText}>
+                    Publish to {PLATFORM_NAMES[activeAccount?.platform ?? "instagram"]}
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
