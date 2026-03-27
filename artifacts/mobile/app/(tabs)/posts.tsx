@@ -18,6 +18,7 @@ import { useListAccounts, type SocialAccount } from "@workspace/api-client-react
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { igService } from "@/services/instagram";
 import { threadsService } from "@/services/threads";
+import type { SessionRestoreResult } from "@/services/instagram";
 import type { IgPost } from "@/types/instagram";
 
 function formatDate(iso: string) {
@@ -84,7 +85,11 @@ export default function PostsScreen() {
       let items: IgPost[] = [];
       if (activeAccount.platform === "instagram") {
         if (!igService.isLoggedIn()) {
-          await igService.loginBySession(activeAccount.username);
+          const restored: SessionRestoreResult = await igService.loginBySession(activeAccount.username);
+          if (restored === "checkpoint" || !restored) {
+            setLoading(false);
+            return;
+          }
         }
         items = await igService.getMyPosts();
       } else {

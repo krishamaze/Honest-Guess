@@ -15,6 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { useListAccounts, useDeleteAccount, useListFriends, useDeleteFriend, type SocialAccount, type Friend } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
+import { igService } from "@/services/instagram";
+import { threadsService } from "@/services/threads";
 
 type Account = SocialAccount;
 

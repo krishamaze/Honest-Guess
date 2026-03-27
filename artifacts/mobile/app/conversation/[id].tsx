@@ -104,7 +104,17 @@ export default function ConversationScreen() {
     }
     try {
       const items = await igService.getMessages(params.id);
-      setMessages(items);
+      // Fix 3: merge API items with any MQTT messages already in state.
+      // Prevents in-flight MQTT messages being wiped when the API response lands.
+      setMessages((prev) => {
+        const merged = [...items];
+        for (const m of prev) {
+          if (!merged.some((x) => x.id === m.id)) merged.push(m);
+        }
+        return merged.sort(
+          (a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime(),
+        );
+      });
     } catch (err: unknown) {
       Alert.alert("Error", getErrorMessage(err, "Could not load messages."));
     } finally {
@@ -115,6 +125,20 @@ export default function ConversationScreen() {
   useEffect(() => {
     loadMessages();
   }, [loadMessages]);
+
+  // Subscribe to real-time incoming messages via MQTT
+  useEffect(() => {
+    if (isThreads) return;
+    const unsubscribe = igService.onNewMessage(({ threadId, message }) => {
+      if (threadId !== params.id) return;
+      setMessages((prev) => {
+        // Avoid duplicate if message already in list
+        if (prev.some((m) => m.id === message.id)) return prev;
+        return [message, ...prev];
+      });
+    });
+    return unsubscribe;
+  }, [params.id, isThreads]);
 
   const handleSend = useCallback(async () => {
     if (!replyText.trim() || sending) return;
@@ -135,7 +159,8 @@ export default function ConversationScreen() {
 
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const displayMessages = [...messages].reverse();
+  // messages from API are newest-first. FlatList inverted puts index-0 (newest) at bottom. No reverse needed.
+  const displayMessages = messages;
 
   return (
     <KeyboardAvoidingView

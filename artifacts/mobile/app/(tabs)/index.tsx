@@ -17,6 +17,7 @@ import { useListAccounts } from "@workspace/api-client-react";
 import { PlatformBadge } from "@/components/PlatformBadge";
 import { igService } from "@/services/instagram";
 import type { IgConversation } from "@/types/instagram";
+import type { SessionRestoreResult } from "@/services/instagram";
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -107,7 +108,12 @@ export default function InboxScreen() {
 
     try {
       if (!igService.isLoggedIn()) {
-        const restored = await igService.loginBySession(igAccount.username);
+        const restored: SessionRestoreResult = await igService.loginBySession(igAccount.username);
+        if (restored === "checkpoint") {
+          setError("checkpoint");
+          setLoading(false);
+          return;
+        }
         if (!restored) {
           setError("not_logged_in");
           setLoading(false);
@@ -175,6 +181,17 @@ export default function InboxScreen() {
             style={styles.settingsBtn}
             onPress={() => router.push("/(tabs)/settings")}
           >
+            <Text style={styles.settingsBtnText}>Go to Settings</Text>
+          </TouchableOpacity>
+        </View>
+      ) : error === "checkpoint" ? (
+        <View style={styles.centered}>
+          <Feather name="shield" size={40} color="#48484A" />
+          <Text style={styles.emptyTitle}>Security check required</Text>
+          <Text style={styles.emptySubtitle}>
+            Instagram needs to verify your account. Reconnect in Settings.
+          </Text>
+          <TouchableOpacity style={styles.settingsBtn} onPress={() => router.push("/(tabs)/settings")}>
             <Text style={styles.settingsBtnText}>Go to Settings</Text>
           </TouchableOpacity>
         </View>
